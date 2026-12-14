@@ -38,6 +38,7 @@ class TextSpan:
     kind: str  # comment | string
     line: int
     text: str
+    end_line: int = 0  # 0 = same as line
 
 
 @dataclass

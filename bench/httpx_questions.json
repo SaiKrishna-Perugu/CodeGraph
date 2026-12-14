@@ -1,0 +1,319 @@
+{
+ "repo": "httpx",
+ "source": "https://github.com/encode/httpx (master tarball)",
+ "labeled_by": "hand, from source, before running any retriever",
+ "questions": [
+  {
+   "id": "httpx-01",
+   "question": "When following a redirect, how does the client decide which HTTP method to use, e.g. a POST becoming a GET after a 303?",
+   "type": "explain",
+   "symbols": [
+    "httpx._client.BaseClient._redirect_method"
+   ]
+  },
+  {
+   "id": "httpx-02",
+   "question": "Where is the Location header of a redirect response turned into the URL of the next request?",
+   "type": "locate",
+   "symbols": [
+    "httpx._client.BaseClient._redirect_url"
+   ]
+  },
+  {
+   "id": "httpx-03",
+   "question": "Which headers are stripped when a redirect goes to a different origin, and why?",
+   "type": "explain",
+   "symbols": [
+    "httpx._client.BaseClient._redirect_headers",
+    "httpx._client._same_origin",
+    "httpx._client._is_https_redirect"
+   ]
+  },
+  {
+   "id": "httpx-04",
+   "question": "Where does the sync client loop over redirects and stop after too many?",
+   "type": "locate",
+   "symbols": [
+    "httpx._client.Client._send_handling_redirects"
+   ]
+  },
+  {
+   "id": "httpx-05",
+   "question": "How is the Authorization header for HTTP basic auth built?",
+   "type": "explain",
+   "symbols": [
+    "httpx._auth.BasicAuth._build_auth_header",
+    "httpx._auth.BasicAuth.auth_flow"
+   ]
+  },
+  {
+   "id": "httpx-06",
+   "question": "How does digest authentication respond to a 401 challenge from the server?",
+   "type": "flow",
+   "symbols": [
+    "httpx._auth.DigestAuth.auth_flow",
+    "httpx._auth.DigestAuth._parse_challenge",
+    "httpx._auth.DigestAuth._build_auth_header"
+   ]
+  },
+  {
+   "id": "httpx-07",
+   "question": "Where are login credentials loaded from a netrc file?",
+   "type": "locate",
+   "symbols": [
+    "httpx._auth.NetRCAuth.__init__",
+    "httpx._auth.NetRCAuth.auth_flow"
+   ]
+  },
+  {
+   "id": "httpx-08",
+   "question": "How does httpx read proxy settings from environment variables like HTTPS_PROXY and NO_PROXY?",
+   "type": "explain",
+   "symbols": [
+    "httpx._utils.get_environment_proxies",
+    "httpx._client.BaseClient._get_proxy_map"
+   ]
+  },
+  {
+   "id": "httpx-09",
+   "question": "How does the client choose between a proxy transport and the direct transport for a given URL?",
+   "type": "flow",
+   "symbols": [
+    "httpx._client.Client._transport_for_url",
+    "httpx._utils.URLPattern.matches"
+   ]
+  },
+  {
+   "id": "httpx-10",
+   "question": "How is a JSON request body serialized and which content type is set?",
+   "type": "explain",
+   "symbols": [
+    "httpx._content.encode_json",
+    "httpx._content.encode_request"
+   ]
+  },
+  {
+   "id": "httpx-11",
+   "question": "How are form fields and file uploads encoded as a multipart body?",
+   "type": "explain",
+   "symbols": [
+    "httpx._content.encode_multipart_data",
+    "httpx._multipart.MultipartStream",
+    "httpx._multipart.FileField.render"
+   ]
+  },
+  {
+   "id": "httpx-12",
+   "question": "How is the multipart boundary chosen or extracted from an existing Content-Type header?",
+   "type": "locate",
+   "symbols": [
+    "httpx._multipart.get_multipart_boundary_from_content_type",
+    "httpx._multipart.MultipartStream.__init__"
+   ]
+  },
+  {
+   "id": "httpx-13",
+   "question": "How does a response decompress gzip, brotli or zstd encoded bodies?",
+   "type": "flow",
+   "symbols": [
+    "httpx._models.Response._get_content_decoder",
+    "httpx._decoders.GZipDecoder.decode",
+    "httpx._decoders.MultiDecoder"
+   ]
+  },
+  {
+   "id": "httpx-14",
+   "question": "How does the response decide which character encoding to use when producing text?",
+   "type": "explain",
+   "symbols": [
+    "httpx._models.Response.text",
+    "httpx._models.Response.encoding",
+    "httpx._models.Response.charset_encoding"
+   ]
+  },
+  {
+   "id": "httpx-15",
+   "question": "When iterating a response line by line, how are line endings and partial lines handled?",
+   "type": "explain",
+   "symbols": [
+    "httpx._models.Response.iter_lines",
+    "httpx._decoders.LineDecoder.decode"
+   ]
+  },
+  {
+   "id": "httpx-16",
+   "question": "What does raising for an error status do and which exception type is used?",
+   "type": "explain",
+   "symbols": [
+    "httpx._models.Response.raise_for_status",
+    "httpx._exceptions.HTTPStatusError"
+   ]
+  },
+  {
+   "id": "httpx-17",
+   "question": "How are exceptions from the underlying httpcore library converted into httpx exceptions?",
+   "type": "explain",
+   "symbols": [
+    "httpx._transports.default.map_httpcore_exceptions",
+    "httpx._transports.default._load_httpcore_exceptions"
+   ]
+  },
+  {
+   "id": "httpx-18",
+   "question": "Where is the default SSL context created and how are CA certificates loaded?",
+   "type": "locate",
+   "symbols": [
+    "httpx._config.create_ssl_context"
+   ]
+  },
+  {
+   "id": "httpx-19",
+   "question": "How are connect, read, write and pool timeouts represented and given defaults?",
+   "type": "explain",
+   "symbols": [
+    "httpx._config.Timeout.__init__"
+   ]
+  },
+  {
+   "id": "httpx-20",
+   "question": "How are connection pool size limits configured and passed to the transport?",
+   "type": "flow",
+   "symbols": [
+    "httpx._config.Limits.__init__",
+    "httpx._transports.default.HTTPTransport.__init__"
+   ]
+  },
+  {
+   "id": "httpx-21",
+   "question": "How can requests be sent to a WSGI application without opening a network connection?",
+   "type": "explain",
+   "symbols": [
+    "httpx._transports.wsgi.WSGITransport.handle_request"
+   ]
+  },
+  {
+   "id": "httpx-22",
+   "question": "How does the ASGI transport run an ASGI app to produce a response?",
+   "type": "flow",
+   "symbols": [
+    "httpx._transports.asgi.ASGITransport.handle_async_request"
+   ]
+  },
+  {
+   "id": "httpx-23",
+   "question": "How can I return canned responses from a handler function in tests instead of making real requests?",
+   "type": "locate",
+   "symbols": [
+    "httpx._transports.mock.MockTransport.handle_request"
+   ]
+  },
+  {
+   "id": "httpx-24",
+   "question": "How is a URL string parsed and validated, including internationalized hostnames?",
+   "type": "flow",
+   "symbols": [
+    "httpx._urlparse.urlparse",
+    "httpx._urlparse.encode_host"
+   ]
+  },
+  {
+   "id": "httpx-25",
+   "question": "How is a relative URL resolved against the client's base URL?",
+   "type": "explain",
+   "symbols": [
+    "httpx._urls.URL.join",
+    "httpx._client.BaseClient._merge_url"
+   ]
+  },
+  {
+   "id": "httpx-26",
+   "question": "How are client-level default query params merged with the params passed to a single request?",
+   "type": "explain",
+   "symbols": [
+    "httpx._client.BaseClient._merge_queryparams",
+    "httpx._urls.QueryParams.merge"
+   ]
+  },
+  {
+   "id": "httpx-27",
+   "question": "How are cookies from a response stored and sent back on later requests?",
+   "type": "flow",
+   "symbols": [
+    "httpx._models.Cookies.extract_cookies",
+    "httpx._models.Cookies.set_cookie_header",
+    "httpx._client.BaseClient._merge_cookies"
+   ]
+  },
+  {
+   "id": "httpx-28",
+   "question": "How are sensitive header values hidden when headers are printed?",
+   "type": "locate",
+   "symbols": [
+    "httpx._models._obfuscate_sensitive_headers",
+    "httpx._models.Headers.__repr__"
+   ]
+  },
+  {
+   "id": "httpx-29",
+   "question": "How are header names normalized when headers are constructed?",
+   "type": "explain",
+   "symbols": [
+    "httpx._models._normalize_header_key",
+    "httpx._models.Headers.__init__"
+   ]
+  },
+  {
+   "id": "httpx-30",
+   "question": "Where are the request and response event hooks invoked?",
+   "type": "locate",
+   "symbols": [
+    "httpx._client.Client._send_handling_redirects",
+    "httpx._client.AsyncClient._send_handling_redirects"
+   ]
+  },
+  {
+   "id": "httpx-31",
+   "question": "How does the httpx command line tool print a response to the terminal?",
+   "type": "locate",
+   "symbols": [
+    "httpx._main.print_response",
+    "httpx._main.main"
+   ]
+  },
+  {
+   "id": "httpx-32",
+   "question": "How does the async client shut down its transports?",
+   "type": "locate",
+   "symbols": [
+    "httpx._client.AsyncClient.aclose"
+   ]
+  },
+  {
+   "id": "httpx-33",
+   "question": "How is the elapsed time of a response measured?",
+   "type": "explain",
+   "symbols": [
+    "httpx._client.BoundSyncStream.close",
+    "httpx._models.Response.elapsed"
+   ]
+  },
+  {
+   "id": "httpx-34",
+   "question": "How does the default HTTP transport hand a request to httpcore and wrap the returned stream?",
+   "type": "flow",
+   "symbols": [
+    "httpx._transports.default.HTTPTransport.handle_request",
+    "httpx._transports.default.ResponseStream"
+   ]
+  },
+  {
+   "id": "httpx-35",
+   "question": "How does a request compute its body and Content-Length header when it is created?",
+   "type": "flow",
+   "symbols": [
+    "httpx._models.Request.__init__",
+    "httpx._content.encode_request"
+   ]
+  }
+ ]
+}

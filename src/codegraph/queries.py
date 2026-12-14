@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from codegraph.resolver import RESOLVED
+from codegraph.retrieval.cards import apply_withholding
 from codegraph.security import redact
 from codegraph.store import Store
 
@@ -112,13 +113,18 @@ class GraphQueries:
         ).fetchall()
         return [ImpactHit(**dict(r)) for r in rows]
 
-    def source(self, qname: str, max_lines: int = 200) -> str:
-        """Numbered, secret-redacted source of a symbol, read from the repo on demand (never stored)."""
+    def source(self, qname: str, max_lines: int = 200, withhold: bool = True) -> str:
+        """Numbered, secret-redacted source of a symbol, read from the repo on demand (never stored).
+
+        Lines with prompt-injection findings are replaced by a marker unless `withhold=False`
+        (a human reviewing findings may want to see them; a model or agent never should)."""
         row = self.conn.execute("SELECT path, start_line, end_line FROM symbols WHERE qname = ?", (qname,)).fetchone()
         root = self.store.get_meta("repo_root")
         if row is None or root is None:
             return ""
         lines = (Path(root) / row["path"]).read_text("utf-8", "replace").splitlines()
+        if withhold:
+            lines = apply_withholding(lines, self.store.withheld_ranges(row["path"]), row["path"])
         start, end = row["start_line"], min(row["end_line"], row["start_line"] + max_lines - 1)
         body = "\n".join(f"{n:>5}  {lines[n - 1]}" for n in range(start, min(end, len(lines)) + 1))
         return redact(body)

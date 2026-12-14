@@ -12,7 +12,7 @@ from pathlib import Path
 
 from codegraph.models import ParsedFile, Symbol
 
-SCHEMA_VERSION = "2"
+SCHEMA_VERSION = "3"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -73,20 +73,40 @@ CREATE TABLE IF NOT EXISTS findings (
     id INTEGER PRIMARY KEY,
     path TEXT NOT NULL REFERENCES files(path) ON DELETE CASCADE,
     line INTEGER NOT NULL,
+    end_line INTEGER NOT NULL,
     category TEXT NOT NULL,      -- secret | injection
     rule TEXT NOT NULL,
     score INTEGER NOT NULL DEFAULT 0,
     detail TEXT NOT NULL
 );
+-- One retrieval unit per symbol. Built from the symbol's own file only, so it is rebuilt exactly
+-- when that file is re-parsed. `sha` content-addresses the embedding cache.
+CREATE TABLE IF NOT EXISTS cards (
+    qname TEXT PRIMARY KEY,
+    path TEXT NOT NULL REFERENCES files(path) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    start_line INTEGER NOT NULL,
+    head TEXT NOT NULL,
+    doc TEXT NOT NULL,
+    body TEXT NOT NULL,
+    sha TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS embeddings (
+    model TEXT NOT NULL,
+    sha TEXT NOT NULL,
+    vec BLOB NOT NULL,
+    PRIMARY KEY (model, sha)
+);
 """
 
 
 class Store:
-    def __init__(self, db_path: str | Path) -> None:
+    def __init__(self, db_path: str | Path, check_same_thread: bool = True) -> None:
         self.db_path = str(db_path)
         if self.db_path != ":memory:":
             Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(self.db_path)
+        # Servers that run handlers on worker threads pass check_same_thread=False and serialize access.
+        self.conn = sqlite3.connect(self.db_path, check_same_thread=check_same_thread)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.execute("PRAGMA journal_mode = WAL")
@@ -158,10 +178,24 @@ class Store:
             [(pf.path, cs.src, cs.expr, cs.last_name, cs.line) for cs in pf.calls],
         )
 
-    def insert_findings(self, rows: Iterable[tuple[str, int, str, str, int, str]]) -> None:
+    def insert_findings(self, rows: Iterable[tuple[str, int, int, str, str, int, str]]) -> None:
         self.conn.executemany(
-            "INSERT INTO findings(path, line, category, rule, score, detail) VALUES (?, ?, ?, ?, ?, ?)", list(rows)
+            "INSERT INTO findings(path, line, end_line, category, rule, score, detail) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            list(rows),
         )
+
+    def insert_cards(self, rows: Iterable[tuple[str, str, str, int, str, str, str, str]]) -> None:
+        self.conn.executemany(
+            "INSERT OR REPLACE INTO cards(qname, path, kind, start_line, head, doc, body, sha) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            list(rows),
+        )
+
+    def withheld_ranges(self, path: str) -> list[tuple[int, int]]:
+        """Line ranges with prompt-injection findings: never shown to a model or an agent."""
+        return [
+            (r["line"], r["end_line"])
+            for r in self.conn.execute("SELECT line, end_line FROM findings WHERE path = ? AND category = 'injection'", (path,))
+        ]
 
     def set_resolutions(self, rows: Iterable[tuple[str | None, str, int]]) -> None:
         self.conn.executemany("UPDATE calls SET dst = ?, confidence = ? WHERE id = ?", list(rows))

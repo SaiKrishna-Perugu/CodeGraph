@@ -167,13 +167,13 @@ class PythonParser:
                 continue
 
             elif t == "comment":
-                out.spans.append(TextSpan("comment", node.start_point.row + 1, text(node)))
+                out.spans.append(TextSpan("comment", node.start_point.row + 1, text(node), node.end_point.row + 1))
                 continue
 
             elif t == "string":
                 raw = text(node)
                 if len(raw) >= _MIN_SCANNED_STRING:
-                    out.spans.append(TextSpan("string", node.start_point.row + 1, raw))
+                    out.spans.append(TextSpan("string", node.start_point.row + 1, raw, node.end_point.row + 1))
                 continue
 
             # Push children in reverse so traversal order matches source order.

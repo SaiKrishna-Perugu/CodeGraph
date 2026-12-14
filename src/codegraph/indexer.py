@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from codegraph.parser import PythonParser
+from codegraph.retrieval.cards import build_cards
 from codegraph.resolver import RESOLVED, Resolver
 from codegraph.security import redact, scan_injection, scan_secrets
 from codegraph.security.injection import FILE_PRAGMA
@@ -119,13 +120,14 @@ def index_repo(repo: str | Path, store: Store, full: bool = False) -> IndexRepor
             if s.parent:
                 touched_names.add(s.parent.rsplit(".", 1)[-1])
         text = data.decode("utf-8", "replace")
-        findings = [(rel, f.line, "secret", f.rule, 0, f.preview) for f in scan_secrets(text)]
-        if FILE_PRAGMA not in text:
-            findings += [
-                (rel, f.line, "injection", ",".join(f.rules), f.score, f"[{f.kind}] {f.excerpt}")
-                for f in scan_injection(pf.spans)
-            ]
+        findings = [(rel, f.line, f.line, "secret", f.rule, 0, f.preview) for f in scan_secrets(text)]
+        injections = scan_injection(pf.spans) if FILE_PRAGMA not in text else []
+        findings += [
+            (rel, f.line, f.end_line, "injection", ",".join(f.rules), f.score, f"[{f.kind}] {f.excerpt}")
+            for f in injections
+        ]
         store.insert_findings(findings)
+        store.insert_cards(build_cards(pf, symbols, text.splitlines(), [(f.line, f.end_line) for f in injections]))
 
     report.calls_resolved = _resolve_affected(store, fresh, touched_names, touched_modules, everything=full)
     store.set_meta("indexed_at", str(int(time.time())))

@@ -1,59 +1,86 @@
 # CodeGraph-RAG
 
 Code Q&A that answers from the **call graph**, not from text chunks. Tree-sitter parses the repo,
-a deterministic resolver builds a caller/callee graph with per-edge confidence labels, and (from
-Phase 2) an LLM only explains a verified subgraph, with exact `path:line` citations.
+a deterministic resolver builds a caller/callee graph with per-edge confidence labels, hybrid
+retrieval finds the relevant symbols, graph expansion pulls in their neighbours, and an LLM only
+explains that verified subgraph, with `[E#]` evidence citations that map to `path:line`. A
+deterministic verifier checks every symbol the answer names.
 
 > Design, roadmap, evaluation plan and the routing, observability and security subsystems:
-> **[docs/DESIGN.md](docs/DESIGN.md)**
+> **[docs/DESIGN.md](docs/DESIGN.md)** · Benchmark results: **[docs/RESULTS.md](docs/RESULTS.md)**
 
-## Status: Phase 1 (deterministic core)
+## Status
 
-| Works now | Next |
+| Phase | What works |
 |---|---|
-| Tree-sitter Python parsing: symbols, calls, imports (relative, aliased, re-exports, `*`), base classes, local type hints | Hybrid retrieval over symbol cards, naive-chunk baseline |
-| Call resolution with confidence labels: `exact` · `import` · `inherited` · `inferred` · `heuristic` | Intent router, graph expansion + token budgeting, grounded answers + verifier |
-| Incremental indexing, property-tested to equal a full rebuild | FastAPI service + MCP server |
-| Callers / callees / transitive impact analysis (recursive CTE) | Model router (vLLM + frontier), semantic cache, OTel drift monitoring |
-| Secret redaction and prompt-injection / Trojan Source scanning at index time | Red-team CLI with SARIF output |
-| Runtime-trace evaluator: precision/recall of the graph against executed tests | |
-
-Measured on a laptop: httpx (1,289 symbols) indexes in 0.6 s; FastAPI with its docs and tests
-(8,723 symbols, 24,792 call sites) in 4.9 s; a no-op re-index takes 0.02 s / 0.7 s.
+| 1 · Deterministic core | Tree-sitter parsing; call resolution with confidence labels (`exact` · `import` · `inherited` · `inferred` · `heuristic`); incremental indexing property-tested to equal a full rebuild; callers / callees / impact; secret redaction and prompt-injection / Trojan Source scanning; runtime-trace evaluator |
+| 2 · Retrieval and answers | Symbol cards; BM25 over identifier tokens + code embeddings (`jina-embeddings-v2-base-code`, CPU) fused with RRF; naive-chunk baseline and labelled benchmark; intent router (structural questions answered from the graph, no LLM); personalized-PageRank graph expansion; tiered token-budget packing; grounded synthesis (Claude or any OpenAI-compatible local server) with spotlighted evidence; hallucinated-symbol verifier with one regeneration; read-only **MCP server** |
+| 3 · Routing | Semantic answer cache with **structural invalidation** (evicted when a cited file changes); rule and learned (logistic) tier routers using evidence-pack features; label generation + Pareto threshold selection; per-tenant rate limits and daily spend caps; per-tier circuit breakers with failover. Real-model cost/quality numbers pending ([RESULTS.md](docs/RESULTS.md#not-yet-measured-needs-credentials--gpu)) |
+| Next | OTel drift monitoring (DriftWatch), red-team CLI with SARIF (PromptShield), FastAPI service ([plan](docs/DESIGN.md#10-plan-10-weeks-at-1215-hweek)) |
 
 ## Quickstart
 
 ```bash
-uv venv && uv pip install -e ".[dev]"      # or: pip install -e ".[dev]"
-codegraph index path/to/repo               # index goes to ./.codegraph/graph.db (or $CODEGRAPH_DB)
-codegraph find Client.send
+uv venv && uv pip install -e ".[all]"      # or: pip install -e ".[all]"
+export CODEGRAPH_DB=$PWD/.codegraph/httpx.db
+
+codegraph index path/to/repo               # parse + graph + cards (incremental on re-run)
+codegraph embed                            # code embeddings for symbol cards (first run downloads ~600 MB)
+
+codegraph ask "Who calls Client.send?"                       # graph route: instant, no LLM
+codegraph ask "What breaks if I change Headers.__init__?"     # impact analysis, grouped by depth
+codegraph ask "How are proxy environment variables applied?"  # retrieval + graph expansion (extractive)
+codegraph ask "How are proxy environment variables applied?" --llm anthropic   # synthesized + verified
+codegraph search "multipart boundary"
 codegraph callers Client.send --min-confidence inferred
-codegraph callees httpx._client.Client.send
 codegraph impact Headers.__init__ --depth 3
-codegraph show Client.send                 # numbered source, secrets redacted
+codegraph show Client.send                 # numbered source, secrets redacted, injections withheld
 codegraph findings                         # secrets + prompt-injection findings
-codegraph stats                            # resolution rate by confidence label
 ```
 
-Example (httpx):
+### LLM backends
 
-```
-$ codegraph callers Client.send --min-confidence inferred
-httpx._client.Client.request  httpx/_client.py:825  [exact]
-httpx._client.Client.stream  httpx/_client.py:868  [exact]
-tests.client.test_client.test_build_request  tests/client/test_client.py:54  [inferred]
-...
-```
+| `--llm` | What it uses |
+|---|---|
+| `none` (default) | Extractive answer: ranked, cited evidence. No model calls. |
+| `anthropic` | `claude-opus-5-5` (override with `anthropic:<model>` or `$CODEGRAPH_MODEL`). Sign in with `ant auth login`, or set `ANTHROPIC_API_KEY`. |
+| `openai:<model>@<url>` | Any OpenAI-compatible server, e.g. `openai:qwen2.5-coder:7b@http://localhost:11434/v1` (Ollama) or a vLLM endpoint. Keeps proprietary code on your machine. |
 
-### Measuring graph accuracy
+`--json` prints the full record: evidence pack, verification (hallucinated-symbol rate, citation
+validity), token usage, per-stage timings and routing.
+
+### Routing between a local and a frontier model
 
 ```bash
-# EXECUTES the repo's test suite under a profiler: trusted repos only, ideally in a container.
-codegraph eval-trace path/to/repo --yes -- -x tests/
+codegraph ask "Where is the netrc file read?" --cache \
+  --local "openai:qwen2.5-coder:7b@http://localhost:11434/v1" --frontier anthropic \
+  --router rule --tenant acme --daily-usd 5
+
+# Train the learned router from your own questions (runs both tiers + a judge: real model cost)
+codegraph route-labels questions.txt --local "openai:qwen2.5-coder:7b@http://localhost:11434/v1" --out labels.jsonl
+codegraph route-train labels.jsonl --out router.json --min-quality 0.95
+codegraph ask "..." --local ... --frontier anthropic --router router.json
 ```
 
-This prints recall and a precision lower bound for the static graph against the calls observed
-at runtime, overall and per confidence label.
+### Use it from Claude Code (MCP)
+
+```bash
+claude mcp add codegraph -- codegraph mcp --db /absolute/path/to/graph.db
+```
+
+Tools (all read-only): `find_symbol`, `get_callers`, `get_callees`, `impact_analysis`,
+`get_source`, `search_code`, `ask_codebase` (returns a cited evidence pack; the agent's own model
+does the synthesis). Every excerpt is secret-redacted and has suspected prompt-injection lines
+withheld.
+
+### Benchmarks
+
+```bash
+codegraph bench-retrieval bench/httpx_questions.json      # symbol cards + graph vs naive chunk RAG
+
+# Graph accuracy against runtime ground truth. EXECUTES the repo's tests: trusted repos only, in a container.
+codegraph eval-trace path/to/repo --yes -- -x tests/
+```
 
 ## Tests
 
@@ -61,14 +88,18 @@ at runtime, overall and per confidence label.
 pytest -q
 ```
 
-The suite covers parser edge cases, every resolution strategy, incremental == full rebuild after
-edits/deletes/adds, secret and injection detection with false-positive cases taken from real
-repos, the CLI, and the runtime-trace evaluator.
+The suite covers parser edge cases, every resolution strategy, incremental == full rebuild,
+secret and injection detection (with false-positive cases from real repos), retrieval and
+embedding caching, intent routing, graph expansion and budget packing, the verifier, the full
+answer pipeline with a fake LLM (spotlighting, regeneration), the MCP server, and the CLI.
 
 ## Security posture
 
 * The indexer needs **read-only** access and never executes repository code.
-* Secrets are redacted before anything is stored. Findings keep only a masked preview.
+* Secrets are redacted before anything is stored, embedded or sent to a model.
 * Comments and strings are scanned for indirect prompt injection, bidi controls (Trojan Source)
-  and Unicode tag smuggling. Pragmas: `codegraph: ignore-injection` (one span),
+  and Unicode tag smuggling. Flagged lines are **withheld** from retrieval cards, evidence packs,
+  MCP output and the chunk baseline alike. Pragmas: `codegraph: ignore-injection` (one span),
   `codegraph: ignore-injection-file` (whole file).
+* Evidence is sent to the model inside a per-request random boundary and marked as data, not
+  instructions.

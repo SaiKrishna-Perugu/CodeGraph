@@ -136,7 +136,189 @@ def stats(db: Path | None = DbOpt) -> None:
     typer.echo(json.dumps(_open(db).stats(), indent=2))
 
 
-@app.command(name="eval-trace", context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
+EmbOpt = typer.Option(
+    None, "--embedder", help="hash | jina-code | bge-small | <fastembed model> | none (default: the model used by `embed`)"
+)
+
+
+def _embedder(store: Store, name: str | None):
+    from codegraph.retrieval.embed import get_embedder
+
+    return get_embedder(name if name is not None else store.get_meta("embed_model"))
+
+
+@app.command()
+def embed(
+    db: Path | None = DbOpt,
+    model: str = typer.Option("jina-code", "--model", help="jina-code (768-d code model) | bge-small | hash | <fastembed id>"),
+) -> None:
+    """Embed symbol cards (incremental: only cards whose text changed). Sets the default dense model."""
+    import time
+
+    from codegraph.retrieval.embed import ensure_embeddings, get_embedder
+
+    q = _open(db)
+    embedder = get_embedder(model)
+    rows = q.conn.execute("SELECT head, doc, body, sha FROM cards").fetchall()
+    from codegraph.retrieval.cards import card_text
+
+    t0 = time.perf_counter()
+    n = ensure_embeddings(
+        q.store, embedder, [(r["sha"], card_text(r["head"], r["doc"], r["body"])) for r in rows],
+        progress=lambda done, total: typer.echo(f"  embedded {done}/{total}", err=True),
+    )
+    q.store.set_meta("embed_model", embedder.name)
+    typer.echo(f"{n} new embeddings ({len(rows) - n} cached) with {embedder.name} in {time.perf_counter() - t0:.1f}s")
+
+
+@app.command()
+def search(
+    query: str, db: Path | None = DbOpt, k: int = typer.Option(10, "-k"), embedder: str | None = EmbOpt,
+    mode: str = typer.Option("hybrid", "--mode", help="bm25 | dense | hybrid"),
+) -> None:
+    """Hybrid search over symbol cards (BM25 over identifiers + dense, fused with RRF)."""
+    from codegraph.retrieval.search import SymbolRetriever
+
+    q = _open(db)
+    emb = _embedder(q.store, embedder)
+    for h in SymbolRetriever(q.store, emb).search(query, k=k, mode=mode if emb else "bm25"):
+        typer.echo(f"{h.score:.4f}  {h.doc.kind:<8} {h.key}  {h.doc.path}:{h.doc.start_line}"
+                   f"  (bm25 #{h.bm25_rank or '-'}, dense #{h.dense_rank or '-'})")
+
+
+@app.command()
+def ask(
+    question: str,
+    db: Path | None = DbOpt,
+    llm: str | None = typer.Option(
+        None, "--llm",
+        help="none | anthropic[:model] | openai:<model>@<base_url> (default: $CODEGRAPH_LLM or none)",
+    ),
+    embedder: str | None = EmbOpt,
+    budget: int = typer.Option(6000, "--budget", help="Evidence token budget"),
+    as_json: bool = typer.Option(False, "--json", help="Print the full answer record (evidence, verification, timings)"),
+    show_evidence: bool = typer.Option(False, "--evidence", help="Print the evidence pack after the answer"),
+    local: str | None = typer.Option(None, "--local", help="Local tier, e.g. openai:qwen2.5-coder:7b@http://localhost:11434/v1"),
+    frontier: str | None = typer.Option(None, "--frontier", help="Frontier tier, e.g. anthropic"),
+    router: str = typer.Option("rule", "--router", help="With --local/--frontier: 'rule' or a trained router JSON"),
+    cache: bool = typer.Option(False, "--cache", help="Semantic answer cache with structural invalidation"),
+    tenant: str = typer.Option("default", "--tenant", help="Tenant for budgets (with --daily-usd)"),
+    daily_usd: float | None = typer.Option(None, "--daily-usd", help="Hard daily spend cap for the tenant"),
+) -> None:
+    """Answer a question about the repository with path:line citations.
+
+    Structural questions about a named symbol (who calls X / what does X call / what breaks if I change X /
+    where is X defined) are answered from the graph without any LLM.
+    """
+    from codegraph.answer.llm import get_llm
+    from codegraph.answer.pipeline import CodeGraphQA
+
+    q = _open(db)
+    emb = _embedder(q.store, embedder)
+    model, route = get_llm(llm), None
+    if local or frontier:
+        from codegraph.routing.guard import RoutedLLM, TenantBudget
+        from codegraph.routing.router import LogisticRouter, RuleRouter
+
+        tiers = {k: get_llm(v) for k, v in (("local", local), ("frontier", frontier)) if v}
+        model = RoutedLLM(tiers, tenant=tenant, budget=TenantBudget(q.store, daily_usd) if daily_usd else None)
+        route = RuleRouter() if router == "rule" else LogisticRouter.load(router)
+    sem_cache = None
+    if cache:
+        from codegraph.routing.cache import SemanticCache
+
+        sem_cache = SemanticCache(q.store, emb)
+    qa = CodeGraphQA(q.store, emb, model, budget_tokens=budget, router=route, cache=sem_cache)
+    ans = qa.ask(question)
+    if as_json:
+        typer.echo(json.dumps(ans.as_dict(), indent=2))
+        return
+    typer.echo(ans.text)
+    meta = f"route={ans.route} intent={ans.intent} total={ans.timings.get('total_s')}s"
+    if ans.verification:
+        v = ans.verification
+        meta += f" verified={'yes' if v.ok else 'NO'} hallucinated_symbols={len(v.unknown)}/{len(v.identifiers)}"
+    if ans.usage:
+        meta += f" tokens_in={ans.usage['input_tokens']} tokens_out={ans.usage['output_tokens']}"
+    if ans.routing:
+        meta += " " + " ".join(f"{k}={v}" for k, v in ans.routing.items() if v is not None)
+    typer.echo(f"\n[{meta}]", err=True)
+    if show_evidence:
+        typer.echo("\n--- evidence ---")
+        for e in ans.evidence:
+            typer.echo(e.render() + "\n")
+
+
+@app.command(name="bench-retrieval")
+def bench_retrieval(
+    questions: Path = typer.Argument(..., exists=True, dir_okay=False),
+    db: Path | None = DbOpt,
+    embedder: str | None = EmbOpt,
+    k: int = typer.Option(5, "-k"),
+    out: Path | None = typer.Option(None, "--out", help="Write the full JSON report here"),
+) -> None:
+    """Symbol cards + graph vs naive chunk RAG on a labelled question set (see bench/)."""
+    from codegraph import benchmark
+
+    q = _open(db)
+    report = benchmark.run(q.store, benchmark.load_questions(questions), _embedder(q.store, embedder), k=k)
+    if out:
+        out.write_text(json.dumps(report, indent=1), encoding="utf-8")
+    typer.echo(benchmark.to_markdown(report))
+
+
+@app.command(name="route-labels")
+def route_labels(
+    questions: Path = typer.Argument(..., exists=True, dir_okay=False, help="Question JSON (bench format) or one question per line"),
+    local: str = typer.Option(..., "--local"),
+    frontier: str = typer.Option("anthropic", "--frontier"),
+    judge: str = typer.Option("anthropic", "--judge"),
+    out: Path = typer.Option(Path("route_labels.jsonl"), "--out"),
+    db: Path | None = DbOpt,
+    embedder: str | None = EmbOpt,
+) -> None:
+    """Label questions for router training by running BOTH tiers + a judge (costs real model calls)."""
+    from codegraph.answer.llm import get_llm
+    from codegraph.answer.pipeline import CodeGraphQA
+    from codegraph.routing.labeling import generate_labels
+
+    q = _open(db)
+    text = questions.read_text(encoding="utf-8")
+    qs = [x["question"] for x in json.loads(text)["questions"]] if questions.suffix == ".json" else \
+        [line.strip() for line in text.splitlines() if line.strip()]
+    qa = CodeGraphQA(q.store, _embedder(q.store, embedder), None)
+    n = generate_labels(qa, qs, get_llm(local), get_llm(frontier), get_llm(judge), out)
+    typer.echo(f"wrote {n} labels to {out}")
+
+
+@app.command(name="route-train")
+def route_train(
+    labels: Path = typer.Argument(..., exists=True, dir_okay=False),
+    out: Path = typer.Option(Path("router.json"), "--out"),
+    local_cost: float = typer.Option(0.05, help="Relative cost of a local answer (frontier = 1.0)"),
+    min_quality: float = typer.Option(0.95, help="Minimum share of acceptable answers"),
+) -> None:
+    """Fit the logistic router and pick the cheapest threshold that keeps quality >= min_quality."""
+    from codegraph.routing.labeling import train
+
+    report = train(labels, out, local_cost, 1.0, min_quality)
+    report.pop("pareto")
+    typer.echo(json.dumps(report, indent=2))
+
+
+@app.command()
+def mcp(db: Path | None = DbOpt) -> None:
+    """Serve the index as a read-only MCP server over stdio (for Claude Code, Cursor, ...)."""
+    from codegraph.mcp_server import serve
+
+    path = _db(db)
+    if not path.exists():
+        typer.echo(f"No index at {path}.", err=True)
+        raise typer.Exit(2)
+    serve(path)
+
+
+@app.command(name="eval-trace",context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
 def eval_trace(
     ctx: typer.Context,
     repo: Path = typer.Argument(..., exists=True, file_okay=False),

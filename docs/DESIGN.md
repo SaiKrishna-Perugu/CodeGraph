@@ -3,9 +3,9 @@
 **Grounded code intelligence with cost-aware model routing, label-free quality monitoring, and
 prompt-injection hardening.**
 
-Status: Phase 1 (deterministic core) implemented on branch `feat/phase1-foundation`. Everything
-below "Phase 1" is design. Numbers marked *measured* come from running this code; everything else
-is a target to be measured, never a claim.
+Status: **Phases 1–2 implemented and benchmarked; Phase 3 (routing) implemented and unit-tested**,
+with the real-model measurements pending credentials and a GPU. Measured numbers live in
+[RESULTS.md](RESULTS.md); everything else in this document is a target, never a claim.
 
 ---
 
@@ -127,7 +127,7 @@ resolver re-runs **only for call sites whose answer could have changed**:
 then asserts the incremental index is identical, table for table, to a from-scratch build.
 Phase 2 adds `git diff --name-status <indexed_sha>..HEAD` as the change source and a `watch` mode.
 
-### 3.3 Retrieval (Phase 2)
+### 3.3 Retrieval (Phase 2, implemented: results in [RESULTS.md](RESULTS.md))
 
 * **Symbol cards, not chunks.** One retrieval unit per symbol: qualified name, signature,
   docstring, the first ~40 body lines (secret-redacted), and the names of its callers and callees.
@@ -138,8 +138,13 @@ Phase 2 adds `git diff --name-status <indexed_sha>..HEAD` as the change source a
 * **Vector store:** a numpy matrix in SQLite blobs for the local CLI and MCP (FastAPI's 8.7k
   symbols × 768 dims is ~27 MB; brute-force cosine search takes milliseconds). Postgres + pgvector
   (HNSW) for the hosted service. One `VectorIndex` interface, two implementations.
+* **Test-file prior:** test functions (`test_redirect_301`) out-match implementations for "how
+  does X work" questions; they're down-weighted ×0.35 unless the query mentions tests. On httpx this
+  took card hit@5 from 0.51 to 0.80 (BM25). The same prior applies to the chunk baseline.
+* **Measured (httpx):** at an equal 2k-token context budget, CodeGraph puts 0.89 of the reference
+  symbols in front of the model vs. 0.63 for chunk RAG with the same embedding model.
 
-### 3.4 Query router (Phase 2)
+### 3.4 Query router (Phase 2, implemented: deterministic stage)
 
 Two stages, cheapest first:
 
@@ -150,7 +155,7 @@ Two stages, cheapest first:
    `architecture`, `impact`}. Start with a small LLM call; replace it with a logistic-regression
    or LightGBM model on query embeddings once ~500 labelled queries exist.
 
-### 3.5 Graph expansion and context budgeting (Phase 2: the hard part)
+### 3.5 Graph expansion and context budgeting (Phase 2, implemented)
 
 Large call trees don't fit in a context window. Given seed symbols from retrieval:
 
@@ -163,7 +168,7 @@ Large call trees don't fit in a context window. Given seed symbols from retrieva
    location only for the long tail ("also called from 37 other places: …").
 4. Every evidence block carries a stable ID (`[E3] httpx/_client.py:825-866`) for citations.
 
-### 3.6 Grounded answering and verification (Phase 2)
+### 3.6 Grounded answering and verification (Phase 2, implemented)
 
 * The prompt requires citing evidence IDs; any answer sentence without a citation is flagged.
 * **Verifier (deterministic):** extract every code-like identifier from the answer, check it
@@ -175,7 +180,13 @@ Large call trees don't fit in a context window. Given seed symbols from retrieva
 
 ---
 
-## 4. `routing/`: from RouteBench
+## 4. `routing/`: from RouteBench (implemented: `src/codegraph/routing/`)
+
+Implemented and tested: semantic cache with structural invalidation, `RuleRouter` baseline,
+`LogisticRouter` (numpy, inspectable weights) with label generation (`codegraph route-labels`),
+training and held-out Pareto threshold selection (`codegraph route-train`), per-tenant token-bucket
+rate limits and daily spend caps, per-tier circuit breakers with failover (`RoutedLLM`). Pending:
+a GPU-backed vLLM tier and the cost/quality measurement on real models.
 
 The router decides **which model synthesizes** an answer. The intent router (§3.4) decides
 **whether a model is needed at all**.
@@ -325,12 +336,12 @@ stronger labels (`import`, `inferred`).
 | Week | Deliverable | Exit criterion |
 |---|---|---|
 | 1–2 | ✅ Parser, resolver, incremental index, secret/injection scanners, CLI, trace-based evaluator | 29 tests green; numbers in §7.3 |
-| 2 | Run `eval-trace` on httpx and FastAPI in Docker; fix the top 3 recall gaps it shows; git-diff change source | Published per-label precision/recall table |
-| 3 | Symbol cards, embeddings, BM25 + RRF; naive-chunk baseline | Retrieval recall@5 vs baseline |
-| 4 | Intent router, graph expansion + budgeting, grounded answers + verifier; FastAPI + MCP server | Use it in Claude Code on a real repo daily |
+| 2 | Run `eval-trace` on httpx and FastAPI in Docker; fix the top 3 recall gaps it shows; git-diff change source | ⏳ needs Docker running |
+| 3 | ✅ Symbol cards, embeddings, BM25 + RRF; naive-chunk baseline; 35-question httpx benchmark | Equal-budget recall 0.89 vs 0.63 at 2k tokens |
+| 4 | ✅ Intent router, graph expansion + budgeting, grounded answers + verifier, MCP server (FastAPI service still to do) | 55+ tests; MCP tools read-only and shielded |
 | 5 | 300-question benchmark + eval report v1 | **Blog post 1:** "Why chunk-RAG fails on code: numbers" |
-| 6 | vLLM on Modal, tier clients, semantic cache with structural fingerprint, budgets, circuit breaker | Load-test numbers |
-| 7 | Router training + Pareto curve | Cost reduction at quality retention |
+| 6 | ✅ Tier clients, semantic cache with structural fingerprint, budgets, circuit breaker · ⏳ vLLM on a GPU | Load-test numbers pending a GPU |
+| 7 | ✅ Router labelling/training/Pareto code · ⏳ run on real models | Cost reduction at quality retention |
 | 8 | OTel spans, drift worker, alerts, Grafana; 30-day replay with 10 failure modes | Detection P/R, time-to-detect |
 | 9 | Spotlighting, canary, `redteam` CLI + SARIF + GitHub Action | ASR with/without defenses |
 | 10 | Docker Compose, Cloud Run, PyPI release, README results tables, 2-minute demo video | **Blog post 2:** "Prompt injection through your codebase" |
@@ -343,9 +354,10 @@ itself a signal.
 ## 11. Résumé bullets (fill the brackets with *measured* values only)
 
 * Built **CodeGraph**, an open-source code-intelligence engine (Tree-sitter AST + deterministic
-  call graph + hybrid retrieval), exposed as an **MCP server** for Claude Code and Cursor;
-  cut hallucinated-symbol rate from [x]% (chunk-RAG baseline) to [y]% and raised symbol recall@5
-  by [z] pts on a 300-question runtime-traced benchmark.
+  call graph + hybrid retrieval), exposed as an **MCP server** for Claude Code and Cursor. At an
+  equal 2k-token context budget it delivers **41% more of the relevant symbols** to the model than
+  chunk-based RAG with the same embedding model (0.89 vs 0.63 on a hand-labelled httpx benchmark);
+  cut hallucinated-symbol rate from [x]% to [y]% (fill after the LLM run).
 * Designed **incremental indexing** with a proven invariant (incremental == full rebuild,
   property-tested); re-indexes a FastAPI-scale repo (8.7k symbols, 24.8k call sites) in [t] s
   after a commit vs 4.9 s full.

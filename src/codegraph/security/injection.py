@@ -54,6 +54,7 @@ _INVISIBLE = {"​", "‌", "‍", "⁠", "﻿", "­"}
 @dataclass(frozen=True)
 class InjectionFinding:
     line: int
+    end_line: int
     kind: str  # comment | string | ...
     score: int
     rules: tuple[str, ...]
@@ -95,5 +96,7 @@ def scan_injection(spans: list[TextSpan], threshold: int = THRESHOLD) -> list[In
             continue
         score, rules = score_text(span.text)
         if score >= threshold:
-            findings.append(InjectionFinding(span.line, span.kind, score, tuple(rules), _excerpt(span.text)))
+            findings.append(
+                InjectionFinding(span.line, max(span.line, span.end_line), span.kind, score, tuple(rules), _excerpt(span.text))
+            )
     return findings
