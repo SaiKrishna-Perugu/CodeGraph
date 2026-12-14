@@ -78,6 +78,52 @@ Resolution rate is coverage, not precision. Precision and recall come from `code
 * Semantic cache: hits on exact and paraphrased questions and stays valid when unrelated files
   change; it is evicted the moment a cited file's hash changes (tested end to end).
 
+## Production monitoring (Phase 4, DriftWatch): simulated 30-day replays
+
+**What this measures:** the *detector*. Telemetry is simulated: realistic diurnal traffic (~300
+questions/day) with real question text over 12 topics, embedded with the same embedder interface the
+sink uses. Per-answer quality signals are drawn from baseline distributions, and each failure mode
+shifts the signals that failure would shift in production (for example, a weaker model raises the
+unknown-identifier rate; a prompt regression removes citations). The detector never sees which mode is
+active. Seeds 0–2 were used while developing the detector; **all numbers below are on held-out seeds
+3–7** (50 failure scenarios + 5 clean 30-day runs).
+
+```bash
+codegraph observe simulate --seeds 3,4,5,6,7 --ablation --out bench/results/driftwatch_heldout_seeds3-7.json
+codegraph observe overhead
+```
+
+| Detector | Failures detected | Median time-to-detect | False pages | Alerts on clean traffic |
+|---|---|---|---|---|
+| Textbook PSI ≥ 0.25 on 6 h windows | 100% | 13.8 h | 0 | **4.6 per 30 days** (all spurious "topic shift") |
+| PSI threshold calibrated on reference windows | 88% | 13.8 h | 0 | 0 |
+| **Calibrated + 24 h rolling drift sample (shipped)** | **100%** | 15.1 h | **0** | **0** |
+
+Why the ablation matters: with 12 clusters and about 50 questions per window, PSI is biased upward by
+roughly (k−1)/n ≈ 0.22 *with no shift at all*, right at the textbook 0.25 threshold. That causes
+alert fatigue. Calibrating the threshold on the reference windows' own PSI fixes the noise but loses
+sensitivity; giving the distribution test a larger rolling sample (24 h) while quality metrics stay on
+6 h windows recovers it.
+
+| Failure mode (5 seeds each) | Detected | Median TTD | Alerts raised after onset |
+|---|---|---|---|
+| Weaker synthesis model | 5/5 | 11.1 h | page: regression |
+| Prompt regression (citations dropped) | 5/5 | 10.1 h | page: regression |
+| Stale index | 5/5 | 34.1 h | warn: index age, page: regression |
+| Embedding model swap | 5/5 | 13.8 h | page: regression |
+| Router miscalibration | 5/5 | 13.8 h | warn: frontier share |
+| Cache threshold too low | 5/5 | 15.1 h | warn: cache hit rate |
+| **Benign topic shift** | 5/5 | 33.1 h | **info only (never paged)** |
+| Out-of-scope query surge | 5/5 | 64.1 h | page: shift with quality impact |
+| Latency regression | 5/5 | 21.1 h | warn: latency p95 |
+| Injection-laden repo indexed | 5/5 | 10.1 h | security: withheld spans |
+
+Limitation: the out-of-scope surge is the slowest (64 h median), because the "shift with quality
+impact" page requires drift and a quality breach to persist together.
+
+**Overhead on the request path** (redact the question + enqueue; embedding and SQLite writes run on a
+background thread): **11.8 µs p50, 27.7 µs p99** over 5,000 events, against a 5 ms budget.
+
 ## Not yet measured (needs credentials / GPU)
 
 | Metric | Command | Needs |

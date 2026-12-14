@@ -1,0 +1,362 @@
+{
+ "configs": {
+  "textbook PSI 0.25, 6h windows": {
+   "window_h": 6.0,
+   "reference_days": 7.0,
+   "k": 12,
+   "psi_threshold": 0.25,
+   "psi_z": -1000000000.0,
+   "drift_windows": 1,
+   "z_threshold": 4.0,
+   "sustain": 2,
+   "cooldown_h": 24.0,
+   "min_events": 20
+  },
+  "calibrated PSI, 6h windows": {
+   "window_h": 6.0,
+   "reference_days": 7.0,
+   "k": 12,
+   "psi_threshold": 0.25,
+   "psi_z": 3.0,
+   "drift_windows": 1,
+   "z_threshold": 4.0,
+   "sustain": 2,
+   "cooldown_h": 24.0,
+   "min_events": 20
+  },
+  "calibrated+rolling (default)": {
+   "window_h": 6.0,
+   "reference_days": 7.0,
+   "k": 12,
+   "psi_threshold": 0.25,
+   "psi_z": 3.0,
+   "drift_windows": 4,
+   "z_threshold": 4.0,
+   "sustain": 2,
+   "cooldown_h": 24.0,
+   "min_events": 20
+  }
+ },
+ "results": {
+  "textbook PSI 0.25, 6h windows": {
+   "seeds": [
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "scenarios": 50,
+   "detection_rate": 1.0,
+   "median_ttd_h": 13.8,
+   "false_pages_total": 0,
+   "clean_runs": {
+    "alerts_per_30_days": 4.6,
+    "pages": 0
+   },
+   "clean_alerts_per_day": 0.153,
+   "by_mode": {
+    "weaker_model": {
+     "detected": "5/5",
+     "median_ttd_h": 11.1,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "info:topic_shift",
+      "page:regression",
+      "page:shift_with_quality_impact"
+     ]
+    },
+    "prompt_regression": {
+     "detected": "5/5",
+     "median_ttd_h": 10.1,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "page:regression",
+      "page:shift_with_quality_impact"
+     ]
+    },
+    "stale_index": {
+     "detected": "5/5",
+     "median_ttd_h": 34.1,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "info:topic_shift",
+      "page:regression",
+      "page:shift_with_quality_impact",
+      "warn:index_age_h"
+     ]
+    },
+    "embedding_swap": {
+     "detected": "5/5",
+     "median_ttd_h": 13.8,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "info:topic_shift",
+      "page:regression",
+      "page:shift_with_quality_impact"
+     ]
+    },
+    "router_miscalibration": {
+     "detected": "5/5",
+     "median_ttd_h": 13.8,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "info:topic_shift",
+      "warn:frontier_share"
+     ]
+    },
+    "cache_threshold_too_low": {
+     "detected": "5/5",
+     "median_ttd_h": 15.1,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "info:topic_shift",
+      "warn:cache_hit_rate"
+     ]
+    },
+    "benign_topic_shift": {
+     "detected": "5/5",
+     "median_ttd_h": 13.8,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "info:topic_shift"
+     ]
+    },
+    "out_of_scope_surge": {
+     "detected": "5/5",
+     "median_ttd_h": 13.8,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "info:topic_shift",
+      "page:regression",
+      "page:shift_with_quality_impact"
+     ]
+    },
+    "latency_regression": {
+     "detected": "5/5",
+     "median_ttd_h": 21.1,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "info:topic_shift",
+      "warn:latency_p95_s"
+     ]
+    },
+    "injection_repo": {
+     "detected": "5/5",
+     "median_ttd_h": 10.1,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "info:topic_shift",
+      "security:withheld_per_answer"
+     ]
+    }
+   }
+  },
+  "calibrated PSI, 6h windows": {
+   "seeds": [
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "scenarios": 50,
+   "detection_rate": 0.88,
+   "median_ttd_h": 13.8,
+   "false_pages_total": 0,
+   "clean_runs": {
+    "alerts_per_30_days": 0.0,
+    "pages": 0
+   },
+   "clean_alerts_per_day": 0.0,
+   "by_mode": {
+    "weaker_model": {
+     "detected": "5/5",
+     "median_ttd_h": 11.1,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "page:regression"
+     ]
+    },
+    "prompt_regression": {
+     "detected": "5/5",
+     "median_ttd_h": 10.1,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "page:regression"
+     ]
+    },
+    "stale_index": {
+     "detected": "5/5",
+     "median_ttd_h": 34.1,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "page:regression",
+      "warn:index_age_h"
+     ]
+    },
+    "embedding_swap": {
+     "detected": "5/5",
+     "median_ttd_h": 13.8,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "page:regression"
+     ]
+    },
+    "router_miscalibration": {
+     "detected": "5/5",
+     "median_ttd_h": 13.8,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "warn:frontier_share"
+     ]
+    },
+    "cache_threshold_too_low": {
+     "detected": "5/5",
+     "median_ttd_h": 15.1,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "warn:cache_hit_rate"
+     ]
+    },
+    "benign_topic_shift": {
+     "detected": "2/5",
+     "median_ttd_h": 232.89999999999998,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "info:topic_shift"
+     ]
+    },
+    "out_of_scope_surge": {
+     "detected": "2/5",
+     "median_ttd_h": 171.9,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "info:topic_shift",
+      "page:regression",
+      "page:shift_with_quality_impact"
+     ]
+    },
+    "latency_regression": {
+     "detected": "5/5",
+     "median_ttd_h": 21.1,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "warn:latency_p95_s"
+     ]
+    },
+    "injection_repo": {
+     "detected": "5/5",
+     "median_ttd_h": 10.1,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "security:withheld_per_answer"
+     ]
+    }
+   }
+  },
+  "calibrated+rolling (default)": {
+   "seeds": [
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "scenarios": 50,
+   "detection_rate": 1.0,
+   "median_ttd_h": 15.1,
+   "false_pages_total": 0,
+   "clean_runs": {
+    "alerts_per_30_days": 0.0,
+    "pages": 0
+   },
+   "clean_alerts_per_day": 0.0,
+   "by_mode": {
+    "weaker_model": {
+     "detected": "5/5",
+     "median_ttd_h": 11.1,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "page:regression"
+     ]
+    },
+    "prompt_regression": {
+     "detected": "5/5",
+     "median_ttd_h": 10.1,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "page:regression"
+     ]
+    },
+    "stale_index": {
+     "detected": "5/5",
+     "median_ttd_h": 34.1,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "page:regression",
+      "warn:index_age_h"
+     ]
+    },
+    "embedding_swap": {
+     "detected": "5/5",
+     "median_ttd_h": 13.8,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "page:regression"
+     ]
+    },
+    "router_miscalibration": {
+     "detected": "5/5",
+     "median_ttd_h": 13.8,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "warn:frontier_share"
+     ]
+    },
+    "cache_threshold_too_low": {
+     "detected": "5/5",
+     "median_ttd_h": 15.1,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "warn:cache_hit_rate"
+     ]
+    },
+    "benign_topic_shift": {
+     "detected": "5/5",
+     "median_ttd_h": 33.1,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "info:topic_shift"
+     ]
+    },
+    "out_of_scope_surge": {
+     "detected": "5/5",
+     "median_ttd_h": 64.1,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "info:topic_shift",
+      "page:regression",
+      "page:shift_with_quality_impact"
+     ]
+    },
+    "latency_regression": {
+     "detected": "5/5",
+     "median_ttd_h": 21.1,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "warn:latency_p95_s"
+     ]
+    },
+    "injection_repo": {
+     "detected": "5/5",
+     "median_ttd_h": 10.1,
+     "false_pages": 0,
+     "alert_kinds_after_onset": [
+      "security:withheld_per_answer"
+     ]
+    }
+   }
+  }
+ }
+}

@@ -208,7 +208,15 @@ cache hit precision ≥ 98% (structural invalidation should give ~100% on code c
 
 ---
 
-## 5. `observe/`: from DriftWatch
+## 5. `observe/`: from DriftWatch (implemented: `src/codegraph/observe/`)
+
+Implemented: per-answer telemetry events with PII/secret redaction, an async SQLite sink with TTL
+pruning, OpenTelemetry spans with GenAI attributes (`--otel console|otlp`), window metrics, k-means +
+PSI (threshold calibrated on reference windows, 24 h rolling sample) and MMD, z-scored quality/ops
+metrics with sustain and cooldown, triage, webhook alerts, and the 10-failure-mode replay harness.
+Held-out result: 50/50 failures detected, 0 false pages, 0 alerts on clean traffic, 11.8 µs p50
+overhead ([RESULTS.md](RESULTS.md#production-monitoring-phase-4-driftwatch-simulated-30-day-replays)).
+Not yet built: the canary auto-revert extension and a Grafana dashboard.
 
 | Layer | Design |
 |---|---|
@@ -342,7 +350,7 @@ stronger labels (`import`, `inferred`).
 | 5 | 300-question benchmark + eval report v1 | **Blog post 1:** "Why chunk-RAG fails on code: numbers" |
 | 6 | ✅ Tier clients, semantic cache with structural fingerprint, budgets, circuit breaker · ⏳ vLLM on a GPU | Load-test numbers pending a GPU |
 | 7 | ✅ Router labelling/training/Pareto code · ⏳ run on real models | Cost reduction at quality retention |
-| 8 | OTel spans, drift worker, alerts, Grafana; 30-day replay with 10 failure modes | Detection P/R, time-to-detect |
+| 8 | ✅ OTel spans, drift detection, triage, webhook alerts; 30-day replay with 10 failure modes · ⏳ Grafana | 50/50 detected, 0 false pages (held-out seeds) |
 | 9 | Spotlighting, canary, `redteam` CLI + SARIF + GitHub Action | ASR with/without defenses |
 | 10 | Docker Compose, Cloud Run, PyPI release, README results tables, 2-minute demo video | **Blog post 2:** "Prompt injection through your codebase" |
 
@@ -364,9 +372,10 @@ itself a signal.
 * Trained a **LightGBM model router** on graph-structural features across self-hosted
   Qwen2.5-Coder (vLLM, AWQ) and a frontier API: [a]% cost reduction at [b]% quality retention;
   semantic cache with **structural invalidation** reached [c]% hit precision.
-* Shipped **label-free production monitoring** (OpenTelemetry GenAI + PSI/CUSUM drift + 5%
-  sampled judge) that detected [n]/10 injected failure modes with a median [m]-minute
-  time-to-detection and no pages on benign topic shifts.
+* Shipped **label-free production monitoring** (OpenTelemetry GenAI spans, verifier-derived quality
+  signals, calibrated PSI drift detection, page/warn/info triage) that detected **50/50 injected
+  failures** across 10 failure modes on held-out 30-day replays with **0 false pages** and no alerts
+  on clean traffic, at **12 µs** request-path overhead.
 * Built a **prompt-injection red-team harness** (SARIF + GitHub Action) for code-RAG and agent
   pipelines; defenses reduced attack success from [p]% to [q]%; the detector had 0 false
   positives on 1,300 real-world files.

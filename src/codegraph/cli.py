@@ -204,6 +204,10 @@ def ask(
     cache: bool = typer.Option(False, "--cache", help="Semantic answer cache with structural invalidation"),
     tenant: str = typer.Option("default", "--tenant", help="Tenant for budgets (with --daily-usd)"),
     daily_usd: float | None = typer.Option(None, "--daily-usd", help="Hard daily spend cap for the tenant"),
+    telemetry: Path | None = typer.Option(
+        None, "--telemetry", envvar="CODEGRAPH_TELEMETRY", help="Record a telemetry event to this SQLite file"
+    ),
+    otel: str | None = typer.Option(None, "--otel", help="Emit an OpenTelemetry span: console | otlp"),
 ) -> None:
     """Answer a question about the repository with path:line citations.
 
@@ -228,8 +232,23 @@ def ask(
         from codegraph.routing.cache import SemanticCache
 
         sem_cache = SemanticCache(q.store, emb)
-    qa = CodeGraphQA(q.store, emb, model, budget_tokens=budget, router=route, cache=sem_cache)
+    sink = emitter = None
+    if telemetry:
+        from codegraph.observe.sink import TelemetrySink
+
+        sink = TelemetrySink(telemetry, emb)
+    if otel:
+        from codegraph.observe.sink import setup_otel
+
+        emitter = setup_otel(otel)
+    qa = CodeGraphQA(q.store, emb, model, budget_tokens=budget, router=route, cache=sem_cache, telemetry=sink, otel=emitter)
     ans = qa.ask(question)
+    if sink:
+        sink.close()
+    if emitter:
+        from opentelemetry import trace
+
+        trace.get_tracer_provider().shutdown()
     if as_json:
         typer.echo(json.dumps(ans.as_dict(), indent=2))
         return
@@ -304,6 +323,87 @@ def route_train(
     report = train(labels, out, local_cost, 1.0, min_quality)
     report.pop("pareto")
     typer.echo(json.dumps(report, indent=2))
+
+
+observe_app = typer.Typer(no_args_is_help=True, help="Telemetry, drift detection and alerting (DriftWatch).")
+app.add_typer(observe_app, name="observe")
+
+
+@observe_app.command("report")
+def observe_report(
+    telemetry: Path = typer.Option(..., "--telemetry", envvar="CODEGRAPH_TELEMETRY", exists=True),
+    window_h: float = typer.Option(6.0, "--window-h"),
+    reference_days: float = typer.Option(7.0, "--reference-days"),
+    webhook: str | None = typer.Option(None, "--webhook", help="POST alerts from the last --since-h hours here"),
+    since_h: float = typer.Option(24.0, "--since-h"),
+    as_json: bool = typer.Option(False, "--json"),
+) -> None:
+    """Analyze recorded telemetry: per-window metrics, query drift (PSI/MMD) and triaged alerts."""
+    import time as _time
+    from dataclasses import asdict
+
+    from codegraph.observe.drift import DriftConfig, DriftMonitor, send_webhook
+    from codegraph.observe.sink import load_events
+
+    events, qvecs = load_events(telemetry)
+    monitor = DriftMonitor(DriftConfig(window_h=window_h, reference_days=reference_days))
+    reports, alerts = monitor.analyze(events, qvecs)
+    if as_json:
+        typer.echo(json.dumps({"windows": [asdict(r) for r in reports], "alerts": [asdict(a) for a in alerts]}, indent=1))
+    else:
+        typer.echo(f"{len(events)} events, {len(reports)} evaluated windows, PSI threshold {monitor.psi_threshold:.3f}")
+        for a in alerts:
+            when = _time.strftime("%Y-%m-%d %H:%M", _time.gmtime(a.window_start))
+            typer.echo(f"{when}Z  {a.severity.upper():<8} {a.kind:<28} {a.detail}")
+        if not alerts:
+            typer.echo("no alerts")
+    if webhook:
+        latest = max((e.ts for e in events), default=0)
+        sent = [send_webhook(webhook, a) for a in alerts if a.window_start >= latest - since_h * 3600]
+        typer.echo(f"sent {len(sent)} alert(s) to webhook", err=True)
+
+
+@observe_app.command("simulate")
+def observe_simulate(
+    seeds: str = typer.Option("3,4,5,6,7", "--seeds", help="Comma-separated seeds (0-2 were used during development)"),
+    ablation: bool = typer.Option(False, "--ablation", help="Also evaluate the fixed-PSI and non-rolling detectors"),
+    out: Path | None = typer.Option(None, "--out"),
+) -> None:
+    """Replay 30 days of simulated traffic per failure mode and score the detector."""
+    from dataclasses import asdict
+
+    from codegraph.observe.drift import DriftConfig
+    from codegraph.observe.simulate import evaluate
+
+    seed_list = tuple(int(x) for x in seeds.split(","))
+    variants = {"calibrated+rolling (default)": DriftConfig()}
+    if ablation:
+        variants = {
+            "textbook PSI 0.25, 6h windows": DriftConfig(psi_z=-1e9, drift_windows=1),
+            "calibrated PSI, 6h windows": DriftConfig(drift_windows=1),
+            **variants,
+        }
+    results = {name: evaluate(seed_list, cfg) for name, cfg in variants.items()}
+    if out:
+        out.write_text(json.dumps({"configs": {k: asdict(v) for k, v in variants.items()}, "results": results}, indent=1))
+    typer.echo("| Detector | Detected | Median TTD (h) | False pages | Clean-traffic alerts / 30 days |")
+    typer.echo("|---|---|---|---|---|")
+    for name, r in results.items():
+        typer.echo(f"| {name} | {r['detection_rate']:.0%} of {r['scenarios']} | {r['median_ttd_h']} | "
+                   f"{r['false_pages_total']} | {r['clean_runs']['alerts_per_30_days']} |")
+    final = results[list(results)[-1]]
+    typer.echo("\n| Failure mode | Detected | Median TTD (h) | Alerts after onset |")
+    typer.echo("|---|---|---|---|")
+    for mode, d in final["by_mode"].items():
+        typer.echo(f"| {mode} | {d['detected']} | {d['median_ttd_h']} | {', '.join(d['alert_kinds_after_onset'])} |")
+
+
+@observe_app.command("overhead")
+def observe_overhead(n: int = typer.Option(5000, "-n")) -> None:
+    """Measure request-path telemetry cost (event build + enqueue; embedding and writes are async)."""
+    from codegraph.observe.simulate import measure_overhead
+
+    typer.echo(json.dumps(measure_overhead(n), indent=2))
 
 
 @app.command()

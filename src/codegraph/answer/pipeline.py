@@ -65,7 +65,11 @@ class CodeGraphQA:
         seeds: int = 8,
         router=None,  # codegraph.routing.router.RuleRouter | LogisticRouter, used with a RoutedLLM
         cache=None,  # codegraph.routing.cache.SemanticCache
+        telemetry=None,  # codegraph.observe.sink.TelemetrySink
+        otel=None,  # codegraph.observe.sink.OTelEmitter
     ) -> None:
+        self.telemetry = telemetry
+        self.otel = otel
         self.router = router
         self.cache = cache
         self.store = store
@@ -91,6 +95,19 @@ class CodeGraphQA:
 
     # ---- public -----------------------------------------------------------------------------
     def ask(self, question: str) -> Answer:
+        ans = self._ask(question)
+        if self.telemetry is not None or self.otel is not None:
+            from codegraph.observe.events import event_from_answer
+
+            indexed_at = float(self.store.get_meta("indexed_at") or time.time())
+            event = event_from_answer(ans, index_age_s=max(0.0, time.time() - indexed_at))
+            if self.telemetry is not None:
+                self.telemetry.record(event)
+            if self.otel is not None:
+                self.otel.emit(event)
+        return ans
+
+    def _ask(self, question: str) -> Answer:
         t0 = time.perf_counter()
         intent = classify(question)
         if intent.structural:

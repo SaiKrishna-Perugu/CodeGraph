@@ -16,7 +16,8 @@ deterministic verifier checks every symbol the answer names.
 | 1 · Deterministic core | Tree-sitter parsing; call resolution with confidence labels (`exact` · `import` · `inherited` · `inferred` · `heuristic`); incremental indexing property-tested to equal a full rebuild; callers / callees / impact; secret redaction and prompt-injection / Trojan Source scanning; runtime-trace evaluator |
 | 2 · Retrieval and answers | Symbol cards; BM25 over identifier tokens + code embeddings (`jina-embeddings-v2-base-code`, CPU) fused with RRF; naive-chunk baseline and labelled benchmark; intent router (structural questions answered from the graph, no LLM); personalized-PageRank graph expansion; tiered token-budget packing; grounded synthesis (Claude or any OpenAI-compatible local server) with spotlighted evidence; hallucinated-symbol verifier with one regeneration; read-only **MCP server** |
 | 3 · Routing | Semantic answer cache with **structural invalidation** (evicted when a cited file changes); rule and learned (logistic) tier routers using evidence-pack features; label generation + Pareto threshold selection; per-tenant rate limits and daily spend caps; per-tier circuit breakers with failover. Real-model cost/quality numbers pending ([RESULTS.md](docs/RESULTS.md#not-yet-measured-needs-credentials--gpu)) |
-| Next | OTel drift monitoring (DriftWatch), red-team CLI with SARIF (PromptShield), FastAPI service ([plan](docs/DESIGN.md#10-plan-10-weeks-at-1215-hweek)) |
+| 4 · Monitoring | Telemetry per answer (async, PII-redacted, OpenTelemetry GenAI spans); label-free quality signals from the verifier; calibrated query-drift detection; triage that pages on regressions but only *informs* on benign topic shifts; webhook alerts. Held-out replay: 50/50 failures detected, 0 false pages, 12 µs overhead |
+| Next | Red-team CLI with SARIF + GitHub Action (PromptShield), FastAPI service + Docker Compose, PyPI ([plan](docs/DESIGN.md#10-plan-10-weeks-at-1215-hweek)) |
 
 ## Quickstart
 
@@ -60,6 +61,15 @@ codegraph ask "Where is the netrc file read?" --cache \
 codegraph route-labels questions.txt --local "openai:qwen2.5-coder:7b@http://localhost:11434/v1" --out labels.jsonl
 codegraph route-train labels.jsonl --out router.json --min-quality 0.95
 codegraph ask "..." --local ... --frontier anthropic --router router.json
+```
+
+### Monitoring
+
+```bash
+codegraph ask "..." --telemetry .codegraph/telemetry.db --otel console   # record events / emit spans
+codegraph observe report --telemetry .codegraph/telemetry.db --webhook https://hooks.example/alerts
+codegraph observe simulate --ablation        # 30-day replays with 10 injected failure modes
+codegraph observe overhead                   # request-path cost of telemetry
 ```
 
 ### Use it from Claude Code (MCP)
