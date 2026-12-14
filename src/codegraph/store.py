@@ -1,0 +1,189 @@
+"""SQLite persistence for the code graph.
+
+One file per index, no server. Call edges live on the `calls` table (one row per call site with its
+resolved target and a confidence label), so graph traversal is a recursive CTE.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Iterable
+from pathlib import Path
+
+from codegraph.models import ParsedFile, Symbol
+
+SCHEMA_VERSION = "2"
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS files (
+    path TEXT PRIMARY KEY,
+    module TEXT NOT NULL,
+    is_package INTEGER NOT NULL,
+    sha256 TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS symbols (
+    qname TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    path TEXT NOT NULL REFERENCES files(path) ON DELETE CASCADE,
+    start_line INTEGER NOT NULL,
+    end_line INTEGER NOT NULL,
+    signature TEXT NOT NULL DEFAULT '',
+    docstring TEXT NOT NULL DEFAULT '',
+    parent TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_symbols_name ON symbols(name);
+CREATE INDEX IF NOT EXISTS ix_symbols_path ON symbols(path);
+CREATE TABLE IF NOT EXISTS imports (
+    path TEXT NOT NULL REFERENCES files(path) ON DELETE CASCADE,
+    binding TEXT NOT NULL,
+    target TEXT NOT NULL,
+    PRIMARY KEY (path, binding)
+);
+CREATE TABLE IF NOT EXISTS bases (
+    class_qname TEXT NOT NULL,
+    path TEXT NOT NULL REFERENCES files(path) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    expr TEXT NOT NULL,
+    PRIMARY KEY (class_qname, position)
+);
+CREATE TABLE IF NOT EXISTS var_types (
+    path TEXT NOT NULL REFERENCES files(path) ON DELETE CASCADE,
+    scope TEXT NOT NULL,
+    var TEXT NOT NULL,
+    type_expr TEXT NOT NULL,
+    PRIMARY KEY (scope, var)
+);
+CREATE TABLE IF NOT EXISTS calls (
+    id INTEGER PRIMARY KEY,
+    path TEXT NOT NULL REFERENCES files(path) ON DELETE CASCADE,
+    src TEXT NOT NULL,
+    expr TEXT NOT NULL,
+    last_name TEXT NOT NULL,
+    line INTEGER NOT NULL,
+    dst TEXT,
+    confidence TEXT NOT NULL DEFAULT 'pending'
+);
+CREATE INDEX IF NOT EXISTS ix_calls_dst ON calls(dst);
+CREATE INDEX IF NOT EXISTS ix_calls_src ON calls(src);
+CREATE INDEX IF NOT EXISTS ix_calls_last ON calls(last_name);
+CREATE INDEX IF NOT EXISTS ix_calls_path ON calls(path);
+CREATE TABLE IF NOT EXISTS findings (
+    id INTEGER PRIMARY KEY,
+    path TEXT NOT NULL REFERENCES files(path) ON DELETE CASCADE,
+    line INTEGER NOT NULL,
+    category TEXT NOT NULL,      -- secret | injection
+    rule TEXT NOT NULL,
+    score INTEGER NOT NULL DEFAULT 0,
+    detail TEXT NOT NULL
+);
+"""
+
+
+class Store:
+    def __init__(self, db_path: str | Path) -> None:
+        self.db_path = str(db_path)
+        if self.db_path != ":memory:":
+            Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+        self.conn = sqlite3.connect(self.db_path)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA foreign_keys = ON")
+        self.conn.execute("PRAGMA journal_mode = WAL")
+        self.conn.executescript(_SCHEMA)
+        found = self.get_meta("schema_version")
+        if found is not None and found != SCHEMA_VERSION:
+            # Derived data only: drop and rebuild rather than migrate. The next `index` re-parses everything.
+            tables = [r[0] for r in self.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+            self.conn.execute("PRAGMA foreign_keys = OFF")
+            for t in tables:
+                self.conn.execute(f'DROP TABLE IF EXISTS "{t}"')
+            self.conn.execute("PRAGMA foreign_keys = ON")
+            self.conn.executescript(_SCHEMA)
+        self.set_meta("schema_version", SCHEMA_VERSION)
+
+    def close(self) -> None:
+        self.conn.close()
+
+    def __enter__(self) -> "Store":
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
+
+    # ---- meta -------------------------------------------------------------------------------
+    def set_meta(self, key: str, value: str) -> None:
+        self.conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)", (key, value))
+        self.conn.commit()
+
+    def get_meta(self, key: str) -> str | None:
+        row = self.conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+        return row["value"] if row else None
+
+    # ---- writes -----------------------------------------------------------------------------
+    def file_hashes(self) -> dict[str, str]:
+        return {r["path"]: r["sha256"] for r in self.conn.execute("SELECT path, sha256 FROM files")}
+
+    def delete_files(self, paths: Iterable[str]) -> None:
+        self.conn.executemany("DELETE FROM files WHERE path = ?", [(p,) for p in paths])
+
+    def insert_parsed(self, pf: ParsedFile, sha256: str, symbols: list[Symbol]) -> None:
+        c = self.conn
+        c.execute(
+            "INSERT INTO files(path, module, is_package, sha256) VALUES (?, ?, ?, ?)",
+            (pf.path, pf.module, int(pf.is_package), sha256),
+        )
+        c.executemany(
+            "INSERT OR REPLACE INTO symbols(qname, name, kind, path, start_line, end_line, signature, docstring, parent)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (s.qname, s.name, s.kind, s.path, s.start_line, s.end_line, s.signature, s.docstring, s.parent)
+                for s in symbols
+            ],
+        )
+        c.executemany(
+            "INSERT OR REPLACE INTO imports(path, binding, target) VALUES (?, ?, ?)",
+            [(pf.path, b, t) for b, t in pf.imports.items()],
+        )
+        c.executemany(
+            "INSERT OR REPLACE INTO bases(class_qname, path, position, expr) VALUES (?, ?, ?, ?)",
+            [(cls, pf.path, i, e) for cls, exprs in pf.bases.items() for i, e in enumerate(exprs)],
+        )
+        c.executemany(
+            "INSERT OR REPLACE INTO var_types(path, scope, var, type_expr) VALUES (?, ?, ?, ?)",
+            [(pf.path, scope, var, t) for (scope, var), t in pf.var_types.items() if t],
+        )
+        c.executemany(
+            "INSERT INTO calls(path, src, expr, last_name, line) VALUES (?, ?, ?, ?, ?)",
+            [(pf.path, cs.src, cs.expr, cs.last_name, cs.line) for cs in pf.calls],
+        )
+
+    def insert_findings(self, rows: Iterable[tuple[str, int, str, str, int, str]]) -> None:
+        self.conn.executemany(
+            "INSERT INTO findings(path, line, category, rule, score, detail) VALUES (?, ?, ?, ?, ?, ?)", list(rows)
+        )
+
+    def set_resolutions(self, rows: Iterable[tuple[str | None, str, int]]) -> None:
+        self.conn.executemany("UPDATE calls SET dst = ?, confidence = ? WHERE id = ?", list(rows))
+
+    def commit(self) -> None:
+        self.conn.commit()
+
+    # ---- bulk reads used by the resolver ---------------------------------------------------
+    def all_symbols(self) -> list[sqlite3.Row]:
+        return self.conn.execute("SELECT qname, name, kind, path, parent FROM symbols").fetchall()
+
+    def all_imports(self) -> list[sqlite3.Row]:
+        return self.conn.execute("SELECT path, binding, target FROM imports").fetchall()
+
+    def all_bases(self) -> list[sqlite3.Row]:
+        return self.conn.execute("SELECT class_qname, path, position, expr FROM bases ORDER BY position").fetchall()
+
+    def all_var_types(self) -> list[sqlite3.Row]:
+        return self.conn.execute("SELECT scope, var, type_expr FROM var_types").fetchall()
+
+    def all_files(self) -> list[sqlite3.Row]:
+        return self.conn.execute("SELECT path, module, is_package FROM files").fetchall()
+
+    def calls_where(self, sql: str, params: Iterable = ()) -> list[sqlite3.Row]:
+        return self.conn.execute(f"SELECT id, path, src, expr, last_name FROM calls WHERE {sql}", tuple(params)).fetchall()
