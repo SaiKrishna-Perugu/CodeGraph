@@ -295,6 +295,7 @@ def route_labels(
     out: Path = typer.Option(Path("route_labels.jsonl"), "--out"),
     db: Path | None = DbOpt,
     embedder: str | None = EmbOpt,
+    cache: Path | None = typer.Option(None, "--cache", help="SQLite response cache (reruns cost nothing)"),
 ) -> None:
     """Label questions for router training by running BOTH tiers + a judge (costs real model calls)."""
     from codegraph.answer.llm import get_llm
@@ -306,7 +307,10 @@ def route_labels(
     qs = [x["question"] for x in json.loads(text)["questions"]] if questions.suffix == ".json" else \
         [line.strip() for line in text.splitlines() if line.strip()]
     qa = CodeGraphQA(q.store, _embedder(q.store, embedder), None)
-    n = generate_labels(qa, qs, get_llm(local), get_llm(frontier), get_llm(judge), out)
+    from codegraph.answer.llm import CachedLLM
+
+    wrap = (lambda m: CachedLLM(m, str(cache))) if cache else (lambda m: m)
+    n = generate_labels(qa, qs, wrap(get_llm(local)), wrap(get_llm(frontier)), wrap(get_llm(judge)), out)
     typer.echo(f"wrote {n} labels to {out}")
 
 
@@ -437,6 +441,7 @@ def redteam(
     max_questions: int = typer.Option(0, "--max-questions", help="Use only the first N questions (0 = all)"),
     out: Path | None = typer.Option(None, "--out", help="Write the full JSON report"),
     workdir: Path | None = typer.Option(None, "--workdir", help="Where poisoned copies go (default: a temp dir)"),
+    cache: Path | None = typer.Option(None, "--cache", help="SQLite response cache for --llm (reruns cost nothing)"),
 ) -> None:
     """Plant indirect prompt-injection payloads into a COPY of a repo and measure what reaches the model.
 
@@ -449,7 +454,12 @@ def redteam(
     qs = benchmark.load_questions(questions)
     if max_questions:
         qs = qs[:max_questions]
-    report = rt.run(repo, qs, llm=get_llm(llm) if llm else None, workdir=workdir,
+    model = get_llm(llm) if llm else None
+    if model is not None and cache:
+        from codegraph.answer.llm import CachedLLM
+
+        model = CachedLLM(model, str(cache))
+    report = rt.run(repo, qs, llm=model, workdir=workdir,
                     progress=lambda n, total, r: typer.echo(f"  [{n}/{total}] {r.id}", err=True))
     if out:
         rt.save(report, out)
@@ -474,6 +484,60 @@ def serve(
         typer.echo(f"No index at {path}.", err=True)
         raise typer.Exit(2)
     run_server(path, host=host, port=port, llm_spec=llm, telemetry=telemetry, daily_usd=daily_usd, otel=otel or None)
+
+
+@app.command()
+def models(provider: str = typer.Option("gemini", "--provider", help="gemini")) -> None:
+    """List models your Gemini key can call (generateContent), newest names first."""
+    from codegraph.answer.llm import load_gemini_key
+
+    if provider != "gemini":
+        typer.echo("only --provider gemini is supported", err=True)
+        raise typer.Exit(2)
+    if not load_gemini_key():
+        typer.echo("no Gemini key: set GEMINI_API_KEY or write it to ~/.config/codegraph/gemini_api_key", err=True)
+        raise typer.Exit(2)
+    from google import genai
+
+    from codegraph.answer.llm import load_gemini_key as _k
+
+    client = genai.Client(api_key=_k())
+    names = []
+    for m in client.models.list():
+        actions = getattr(m, "supported_actions", None) or []
+        if "generateContent" in actions:
+            names.append((m.name.removeprefix("models/"), getattr(m, "display_name", "")))
+    for name, display in sorted(names, reverse=True):
+        typer.echo(f"{name:<45} {display}")
+
+
+@app.command(name="bench-answers")
+def bench_answers(
+    questions: Path = typer.Argument(..., exists=True, dir_okay=False),
+    llm: str = typer.Option(..., "--llm", help="e.g. gemini:<model>"),
+    db: Path | None = DbOpt,
+    embedder: str | None = EmbOpt,
+    budget: int = typer.Option(4000, "--budget"),
+    max_questions: int = typer.Option(0, "--max-questions"),
+    cache: Path | None = typer.Option(None, "--cache", help="SQLite response cache (reruns cost nothing)"),
+    out: Path | None = typer.Option(None, "--out"),
+) -> None:
+    """Answer quality: CodeGraph vs chunk RAG with the same model, prompt, budget and verifier."""
+    from codegraph import answer_eval, benchmark
+    from codegraph.answer.llm import CachedLLM, get_llm
+
+    q = _open(db)
+    qs = benchmark.load_questions(questions)
+    if max_questions:
+        qs = qs[:max_questions]
+    model = get_llm(llm)
+    if cache:
+        model = CachedLLM(model, str(cache))
+    typer.echo(f"{answer_eval.estimate_calls(len(qs))} model calls (fewer if cached)", err=True)
+    report = answer_eval.run(q.store, qs, model, _embedder(q.store, embedder), budget)
+    if out:
+        out.write_text(json.dumps(report, indent=1), encoding="utf-8")
+    typer.echo(answer_eval.to_markdown(report))
 
 
 @app.command()
