@@ -457,6 +457,26 @@ def redteam(
 
 
 @app.command()
+def serve(
+    db: Path | None = DbOpt,
+    host: str = typer.Option("127.0.0.1", "--host"),
+    port: int = typer.Option(8000, "--port"),
+    llm: str | None = typer.Option(None, "--llm", envvar="CODEGRAPH_LLM", help="Model for /v1/ask (default: extractive)"),
+    telemetry: Path | None = typer.Option(None, "--telemetry", envvar="CODEGRAPH_TELEMETRY"),
+    daily_usd: float | None = typer.Option(None, "--daily-usd", envvar="CODEGRAPH_DAILY_USD", help="Per-tenant daily cap"),
+    otel: str | None = typer.Option(None, "--otel", envvar="CODEGRAPH_OTEL", help="Emit OpenTelemetry spans: otlp | console"),
+) -> None:
+    """Serve the HTTP API (FastAPI). Set CODEGRAPH_API_KEYS="tenant:key,..." to require X-API-Key."""
+    from codegraph.server import serve as run_server
+
+    path = _db(db)
+    if not path.exists():
+        typer.echo(f"No index at {path}.", err=True)
+        raise typer.Exit(2)
+    run_server(path, host=host, port=port, llm_spec=llm, telemetry=telemetry, daily_usd=daily_usd, otel=otel or None)
+
+
+@app.command()
 def mcp(db: Path | None = DbOpt) -> None:
     """Serve the index as a read-only MCP server over stdio (for Claude Code, Cursor, ...)."""
     from codegraph.mcp_server import serve

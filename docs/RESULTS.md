@@ -47,6 +47,23 @@ CodeGraph's 2k-token coverage, chunk RAG needs more than 4k tokens.
 Read this table honestly: five chunks beat five cards on recall, because each chunk is about 3.6×
 larger and covers several symbols. That's why the equal-budget table, not this one, is the headline.
 
+### Held-out repository: Starlette (no tuning)
+
+30 questions labelled from Starlette's source before any retriever ran on it; same code, same
+defaults, nothing changed between the httpx run and this one (`bench/starlette_questions.json`,
+reports in `bench/results/starlette_*.json`).
+
+| Context budget | Chunk RAG (hybrid) | **CodeGraph** (hybrid + graph) | Chunk RAG (BM25) | CodeGraph (BM25) |
+|---|---|---|---|---|
+| 2,000 tokens | 0.778 | **0.939** | 0.578 | **0.783** |
+| 4,000 tokens | 0.872 | **1.000** | 0.739 | **0.833** |
+| 8,000 tokens | 0.978 | **1.000** | 0.933 | **0.950** |
+
+The advantage transfers: largest at tight budgets (+21% hybrid, +35% BM25 at 2k tokens) and
+shrinking as the budget grows, when chunk RAG can afford to include almost everything. On top-5
+ranking chunks again score higher (symbol recall 0.967 vs 0.867) while using 2.9× the tokens
+(4,268 vs 1,479).
+
 ### What moved the numbers (and how I avoided tuning to the test set)
 
 | Change | Cards hit@5 (BM25) | Why it's general, not question-specific |
@@ -54,8 +71,8 @@ larger and covers several symbols. That's why the equal-budget table, not this o
 | Baseline symbol cards | 0.514 | — |
 | Down-weight test files (×0.35) unless the query mentions tests | **0.800** | 17/35 misses had `test_*` functions in the top 5: their long descriptive names out-match implementations for "how does X work". Applied to both systems. |
 
-No other parameter was tuned on these questions. A held-out repo (Starlette) is next, to confirm that
-the prior and the defaults transfer.
+No other parameter was tuned on these questions. The held-out Starlette run above confirms the prior
+and defaults transfer to a repository they were never tuned on.
 
 ## Call graph (Phase 1)
 
