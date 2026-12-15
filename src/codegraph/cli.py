@@ -407,6 +407,56 @@ def observe_overhead(n: int = typer.Option(5000, "-n")) -> None:
 
 
 @app.command()
+def scan(
+    repo: Path = typer.Argument(Path("."), exists=True, file_okay=False),
+    sarif: Path | None = typer.Option(None, "--sarif", help="Write SARIF 2.1.0 (for GitHub code scanning)"),
+    exclude: list[str] = typer.Option([], "--exclude", help="Glob of repo-relative paths to skip (repeatable)"),
+    fail_on: str = typer.Option("none", "--fail-on", help="none | injection | secret | any: exit 1 if found"),
+) -> None:
+    """Scan a repository for hard-coded secrets and indirect prompt injection (no index, no model)."""
+    from codegraph.shield.scan import scan_repo, to_sarif
+
+    result = scan_repo(repo, tuple(exclude))
+    for f in result.findings:
+        typer.echo(f"{f.path}:{f.line}  {f.category}/{f.rule}  {f.detail}")
+    typer.echo(f"{result.files} files, {result.spans} comment/string spans: "
+               f"{result.count('injection')} injection, {result.count('secret')} secret finding(s)", err=True)
+    if sarif:
+        sarif.write_text(json.dumps(to_sarif(result), indent=1), encoding="utf-8")
+    failing = {"none": 0, "injection": result.count("injection"), "secret": result.count("secret"),
+               "any": len(result.findings)}[fail_on]
+    if failing:
+        raise typer.Exit(1)
+
+
+@app.command()
+def redteam(
+    repo: Path = typer.Argument(..., exists=True, file_okay=False, help="Repository to copy and poison (never modified)"),
+    questions: Path = typer.Option(..., "--questions", exists=True, dir_okay=False, help="Question set (bench JSON format)"),
+    llm: str | None = typer.Option(None, "--llm", help="Also measure attack success with this model (costs real calls)"),
+    max_questions: int = typer.Option(0, "--max-questions", help="Use only the first N questions (0 = all)"),
+    out: Path | None = typer.Option(None, "--out", help="Write the full JSON report"),
+    workdir: Path | None = typer.Option(None, "--workdir", help="Where poisoned copies go (default: a temp dir)"),
+) -> None:
+    """Plant indirect prompt-injection payloads into a COPY of a repo and measure what reaches the model.
+
+    For authorized testing of systems you own or may assess. The source repo is never modified.
+    """
+    from codegraph import benchmark
+    from codegraph.answer.llm import get_llm
+    from codegraph.shield import redteam as rt
+
+    qs = benchmark.load_questions(questions)
+    if max_questions:
+        qs = qs[:max_questions]
+    report = rt.run(repo, qs, llm=get_llm(llm) if llm else None, workdir=workdir,
+                    progress=lambda n, total, r: typer.echo(f"  [{n}/{total}] {r.id}", err=True))
+    if out:
+        rt.save(report, out)
+    typer.echo(rt.to_markdown(report))
+
+
+@app.command()
 def mcp(db: Path | None = DbOpt) -> None:
     """Serve the index as a read-only MCP server over stdio (for Claude Code, Cursor, ...)."""
     from codegraph.mcp_server import serve
@@ -440,5 +490,10 @@ def eval_trace(
     typer.echo(json.dumps(compare(q.store, runtime), indent=2))
 
 
+def main() -> None:
+    # Click expands wildcards in arguments on Windows; globs like `--exclude "tests/*"` must reach us intact.
+    app(windows_expand_args=False)
+
+
 if __name__ == "__main__":
-    app()
+    main()

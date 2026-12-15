@@ -16,6 +16,7 @@ class Symbol:
     signature: str = ""
     docstring: str = ""
     parent: str | None = None
+    doc_lines: tuple[int, int] = (0, 0)  # 1-based line range of the docstring literal; (0, 0) = none
 
 
 @dataclass(frozen=True)

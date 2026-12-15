@@ -22,7 +22,7 @@ all = ["codegraph-rag[embed,llm,mcp,otel]"]
 dev = ["pytest>=8", "codegraph-rag[all]"]
 
 [project.scripts]
-codegraph = "codegraph.cli:app"
+codegraph = "codegraph.cli:main"
 
 [build-system]
 requires = ["hatchling"]

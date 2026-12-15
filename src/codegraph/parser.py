@@ -66,6 +66,7 @@ class PythonParser:
                 start_line=1,
                 end_line=max(1, root.end_point.row + 1),
                 docstring=_docstring(root, text),
+                doc_lines=_doc_lines(root),
             )
         )
 
@@ -118,6 +119,7 @@ class PythonParser:
                         end_line=node.end_point.row + 1,
                         signature=sig[:_MAX_SIGNATURE],
                         docstring=_docstring(body, text),
+                        doc_lines=_doc_lines(body),
                         parent=scope,
                     )
                 )
@@ -282,6 +284,21 @@ def _callee_expr(fn: Node, text: _Text) -> str | None:
                 return f"!.{text(attr)}"  # method on a literal ("".join, [].append): always builtin
             return f"~.{text(attr)}"  # receiver is a call/subscript/etc: only the method name is known
     return None
+
+
+def _doc_node(body: Node) -> Node | None:
+    for child in body.named_children:
+        if child.type == "comment":
+            continue
+        if child.type == "expression_statement" and child.named_children and child.named_children[0].type == "string":
+            return child.named_children[0]
+        return None
+    return None
+
+
+def _doc_lines(body: Node) -> tuple[int, int]:
+    node = _doc_node(body)
+    return (node.start_point.row + 1, node.end_point.row + 1) if node is not None else (0, 0)
 
 
 def _docstring(body: Node, text: _Text) -> str:

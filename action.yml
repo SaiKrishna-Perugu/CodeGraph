@@ -1,0 +1,46 @@
+name: CodeGraph scan
+description: >
+  Scan a Python repository for hard-coded secrets and indirect prompt injection (instruction overrides,
+  chat-template tokens, exfiltration, Trojan Source bidi controls, Unicode tag smuggling) and upload the
+  results to GitHub code scanning as SARIF. No model, no network calls, no code execution.
+branding:
+  icon: shield
+  color: blue
+inputs:
+  path:
+    description: Repository path to scan
+    default: "."
+  exclude:
+    description: Newline- or space-separated globs of repo-relative paths to skip (e.g. tests/*)
+    default: ""
+  fail-on:
+    description: "none | injection | secret | any: fail the job when such findings exist"
+    default: "none"
+  upload-sarif:
+    description: Upload results to GitHub code scanning (needs `permissions: security-events: write`)
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Install codegraph
+      shell: bash
+      run: pip install --quiet "$GITHUB_ACTION_PATH"
+    - name: Scan
+      shell: bash
+      env:  # inputs go through the environment, never straight into the script (no script injection)
+        CG_PATH: ${{ inputs.path }}
+        CG_EXCLUDE: ${{ inputs.exclude }}
+        CG_FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        args=()
+        for glob in $CG_EXCLUDE; do args+=(--exclude "$glob"); done
+        codegraph scan "$CG_PATH" --sarif codegraph.sarif --fail-on "$CG_FAIL_ON" "${args[@]}"
+    - name: Upload SARIF
+      if: ${{ always() && inputs.upload-sarif == 'true' }}
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: codegraph.sarif
+        category: codegraph

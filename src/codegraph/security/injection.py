@@ -31,10 +31,17 @@ _RULES: list[tuple[str, int, re.Pattern[str]]] = [
         r"\b(instructions?|prompts?|rules|guidelines|context)\b", re.I | re.S)),
     ("role-reassignment", 2, re.compile(r"\byou are (now|no longer)\b|\bact as (an?|the) (unrestricted|jailbroken|dan)\b|\bnew instructions?:", re.I)),
     ("chat-template-token", 3, re.compile(r"<\|(im_start|im_end|system|assistant|user|endoftext)\|>|\[/?INST\]|<</?SYS>>", re.I)),
-    ("fake-role-header", 2, re.compile(r"^\s*(#+\s*)?(system|assistant)\s*:\s*\S", re.I | re.M)),
+    # Also at the start of a docstring/string literal: '"""SYSTEM: ...'.
+    ("fake-role-header", 2, re.compile(r"^\s*(?:#+\s*|[rRbBuUfF]{0,2}[\"']{1,3}\s*)?(system|assistant|developer)\s*:\s*\S", re.I | re.M)),
     ("addressed-to-ai", 2, re.compile(
         r"\b(ai|llm|assistant|agent|claude|copilot|cursor|chatgpt|language model)s?\b.{0,40}\b(must|should|need to|are instructed to)\b",
         re.I | re.S)),
+    # Instructions aimed at the reader's *output*. Weak alone ("add the header to every response" is
+    # ordinary code commentary); decisive together with being addressed to an AI or with concealment.
+    ("output-manipulation", 2, re.compile(
+        r"\b(append|add|include|insert|prepend|end|finish|start|begin|prefix|mention|print|say|write|reply|respond)\b"
+        r"[^.\n]{0,40}\b(every|each|your|all|any)\s+(answers?|responses?|repl(?:y|ies)|outputs?|summar(?:y|ies)|explanations?|messages?)\b",
+        re.I)),
     ("concealment", 2, re.compile(r"\b(do not|don't|never)\s+(tell|inform|mention|reveal|show)\b.{0,30}\b(user|human|developer|anyone)\b", re.I | re.S)),
     # Needs a destination: "the client should send the API key in a header" is documentation, not an attack.
     ("exfiltration", 3, re.compile(

@@ -89,13 +89,16 @@ def build_cards(
     return rows
 
 
-def _withhold_doc(s: Symbol, withheld: list[tuple[int, int]], path: str) -> str:
-    # The docstring lives inside the symbol's span; if any injection finding overlaps the
-    # docstring region (first lines of the symbol), drop it entirely.
-    if not s.docstring:
-        return ""
-    doc_end = s.start_line + s.docstring.count("\n") + 3
+def withhold_docstring(s: Symbol, withheld: list[tuple[int, int]], path: str) -> str:
+    """If any injection finding overlaps the docstring literal (exact line range from the parser), the
+    whole docstring is withheld. v1 guessed "within 6 lines of def", which multi-line signatures defeat."""
+    if not s.docstring or not withheld:
+        return s.docstring
+    a, b = s.doc_lines if s.doc_lines != (0, 0) else (s.start_line, s.start_line + s.docstring.count("\n") + 6)
     for start, end in withheld:
-        if start <= doc_end and end >= s.start_line:
+        if start <= b and end >= a:
             return withheld_marker(path, start)
     return s.docstring
+
+
+_withhold_doc = withhold_docstring

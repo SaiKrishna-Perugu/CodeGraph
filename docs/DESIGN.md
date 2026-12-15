@@ -238,7 +238,13 @@ alerts on benign shifts, and sidecar overhead.
 
 ---
 
-## 6. `shield/`: from PromptShield
+## 6. `shield/`: from PromptShield (implemented: `src/codegraph/shield/`)
+
+Implemented: index-time scanners (v2), withholding at storage (exact docstring ranges), spotlighting
+and a system-prompt canary, an output filter for exfiltration links, a 14-attack red-team harness
+(`codegraph redteam`), `codegraph scan` with SARIF 2.1.0, and a reusable GitHub Action
+(`action.yml`). Red-team results and the three defects it found in v1 are in
+[RESULTS.md](RESULTS.md#prompt-injection-red-team-phase-5-promptshield).
 
 **Threat model:** an attacker controls text inside a repository you index: a dependency, a PR, a
 fork, a README. That text reaches (a) your LLM's context and (b) through MCP, a coding agent that
@@ -351,7 +357,7 @@ stronger labels (`import`, `inferred`).
 | 6 | ✅ Tier clients, semantic cache with structural fingerprint, budgets, circuit breaker · ⏳ vLLM on a GPU | Load-test numbers pending a GPU |
 | 7 | ✅ Router labelling/training/Pareto code · ⏳ run on real models | Cost reduction at quality retention |
 | 8 | ✅ OTel spans, drift detection, triage, webhook alerts; 30-day replay with 10 failure modes · ⏳ Grafana | 50/50 detected, 0 false pages (held-out seeds) |
-| 9 | Spotlighting, canary, `redteam` CLI + SARIF + GitHub Action | ASR with/without defenses |
+| 9 | ✅ Spotlighting, canary, output filter, `redteam` CLI, SARIF + GitHub Action · ⏳ ASR with a model | Payload delivery 85% → 19%; 0 FPs on 11k held-out spans |
 | 10 | Docker Compose, Cloud Run, PyPI release, README results tables, 2-minute demo video | **Blog post 2:** "Prompt injection through your codebase" |
 
 Ship weekly. A public repo with 10 weeks of steady commits, each tied to a measured result, is
@@ -376,9 +382,10 @@ itself a signal.
   signals, calibrated PSI drift detection, page/warn/info triage) that detected **50/50 injected
   failures** across 10 failure modes on held-out 30-day replays with **0 false pages** and no alerts
   on clean traffic, at **12 µs** request-path overhead.
-* Built a **prompt-injection red-team harness** (SARIF + GitHub Action) for code-RAG and agent
-  pipelines; defenses reduced attack success from [p]% to [q]%; the detector had 0 false
-  positives on 1,300 real-world files.
+* Built a **prompt-injection red-team harness** for code-RAG and MCP agents (14 attacks incl.
+  Trojan Source and Unicode tag smuggling; SARIF + GitHub Action). It found three defects in my own
+  shield; after fixing them, payload delivery to the model fell from **85% to 19%** (the remainder
+  being deliberate evasions), with **0 false positives on 11,160 held-out code spans**.
 
 ---
 
