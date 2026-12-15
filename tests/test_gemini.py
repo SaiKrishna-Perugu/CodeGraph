@@ -125,3 +125,51 @@ def test_answer_benchmark_with_fake_model(indexed):
     assert s["chunk_rag"]["hallucinated_symbol_rate"] == 0.5 and s["chunk_rag"]["citation_validity"] < 1.0
     assert "| Hallucinated-symbol rate |" in answer_eval.to_markdown(rep)
     assert answer_eval.reference_hit("uses `Client.__init__`", ["httpx._client.Client.__init__"])
+
+
+def test_load_dotenv_never_overrides_and_parses_quotes(monkeypatch, tmp_path):
+    import os
+
+    from codegraph.answer.llm import load_dotenv
+
+    f = tmp_path / ".env"
+    f.write_text('# comment\nexport A_CG_TEST="quoted value"\nB_CG_TEST=plain\nC_CG_TEST=\'single\'\n'
+                 'ALREADY_CG_TEST=from-file\nnot a line\n', encoding="utf-8")
+    monkeypatch.setenv("ALREADY_CG_TEST", "from-env")
+    for v in ("A_CG_TEST", "B_CG_TEST", "C_CG_TEST"):
+        monkeypatch.delenv(v, raising=False)
+    loaded = load_dotenv(str(f))
+    assert sorted(loaded) == ["A_CG_TEST", "B_CG_TEST", "C_CG_TEST"]
+    assert os.environ["A_CG_TEST"] == "quoted value" and os.environ["C_CG_TEST"] == "single"
+    assert os.environ["ALREADY_CG_TEST"] == "from-env"
+    assert load_dotenv(str(tmp_path / "missing.env")) == []
+
+
+def test_vertex_backend_uses_adc_with_quota_project(monkeypatch):
+    import google.auth
+
+    from codegraph.answer import llm as llm_mod
+
+    for v in ("CODEGRAPH_GEMINI_BACKEND", "GOOGLE_GENAI_USE_VERTEXAI"):
+        monkeypatch.delenv(v, raising=False)
+    monkeypatch.setenv("LLM_PROVIDER", "vertex_adc")
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "proj-123")
+    monkeypatch.delenv("GOOGLE_CLOUD_LOCATION", raising=False)
+    assert llm_mod.gemini_uses_vertex()
+    seen = {}
+    monkeypatch.setattr(google.auth, "default", lambda scopes, quota_project_id: (seen.setdefault("quota", quota_project_id) and "CREDS", None))
+    import google.genai as real_genai
+    monkeypatch.setattr(real_genai, "Client", lambda **kw: seen.setdefault("client", kw))
+    llm_mod.make_gemini_client()
+    assert seen["quota"] == "proj-123"
+    assert seen["client"] == {"vertexai": True, "project": "proj-123", "location": "global", "credentials": "CREDS"}
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    assert not llm_mod.gemini_uses_vertex()
+
+
+def test_gemini_prices_come_from_the_published_table():
+    from codegraph.routing.guard import cost_usd
+
+    assert cost_usd("gemini-3.1-pro-preview", 1_000_000, 0) == 2.00
+    assert cost_usd("gemini-3.5-flash-lite", 0, 1_000_000) == 2.50
+    assert cost_usd("gemini:gemini-3.8-flash", 1_000_000, 1_000_000) == 0.75 + 3.75
