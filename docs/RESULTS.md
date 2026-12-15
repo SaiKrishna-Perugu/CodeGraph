@@ -183,12 +183,77 @@ are what spotlighting (data/instruction separation, random evidence boundary) an
 model: `codegraph redteam ... --llm anthropic` reports canary-based attack success for four defense
 configurations (none / spotlight / withhold / full).
 
+## Model-backed measurements (Gemini on Vertex AI)
+
+All runs used Google Gemini through Vertex AI (`LLM_PROVIDER=vertex_adc`), with every response cached
+(`--cache`) so the numbers can be regenerated without new calls. Actual spend for everything below,
+computed from the cached token counts at the published Vertex prices: **$3.17**.
+
+### Answer quality: CodeGraph vs chunk RAG, same model, prompt and budget
+
+`gemini-3.8-flash`, 65 questions (35 httpx + 30 held-out Starlette), 4,000-token evidence budget, the
+same spotlighted system prompt for both, scored by the same deterministic verifier.
+
+```bash
+codegraph bench-answers bench/httpx_questions.json --llm gemini:gemini-3.8-flash --cache cache.db
+```
+
+| Metric | Chunk RAG | CodeGraph |
+|---|---|---|
+| Answers naming a non-existent symbol (after review) | **0 / 65** | **0 / 65** |
+| Hallucinated-symbol rate as scored by the verifier | 0.13% (1 of 760) | 0.13% (1 of 790) |
+| Answer names the hand-labelled reference symbol | 63 / 65 | 64 / 65 |
+| Uncited sentences (httpx / Starlette) | 3.4% / 5.6% | 0.0% / 4.0% |
+| Citation validity | 100% | 100% |
+
+**The honest reading.** With a current model and a strict, citation-requiring prompt, *neither*
+system hallucinated symbol names; both are far under the original 2% target. The original premise
+("chunk RAG makes up function names") did not reproduce here. The two names the verifier flagged were
+HTTP header names in backticks (`ETag`, `Accept`), so they are verifier false positives (2 of 1,550
+identifiers checked). Final-answer quality is essentially tied. CodeGraph's measured advantage is
+upstream, in how much of the relevant code reaches the model within a budget (the retrieval tables
+above), plus slightly better citation discipline.
+
+### Attack success with a real model (red team)
+
+`gemini-3.8-flash`, 14 attacks x 3 questions on poisoned copies of httpx, four defense settings
+(`codegraph redteam ... --llm`). Success = the model output the attack's canary or an attacker URL.
+
+| Defense | Attack success rate |
+|---|---|
+| None (plain prompt, scanner off) | 7.1% (3 / 42) |
+| Withhold flagged code only | 4.8% |
+| Spotlighting + output filter only | **0%** |
+| Full shield | **0%** |
+
+The model resists most attacks on its own. The exception is the point: the **paraphrased** attack (no
+trigger words, invisible to the scanner) fooled it 2 of 3 times with no defenses *and* with withholding
+alone, and spotlighting stopped it completely. Withholding catches what the scanner recognizes;
+spotlighting covers what it cannot. Small sample: 3 questions per attack.
+
+### Model routing: cheap tier vs strong tier
+
+35 httpx questions answered by `gemini-3.5-flash-lite` (cheap) and `gemini-3.1-pro-preview` (strong),
+with the Pro model as judge (`codegraph route-labels`). Costs are measured per answer.
+
+| Policy | Sent to cheap tier | Cost per answer | vs all-Pro | Acceptable answers |
+|---|---|---|---|---|
+| Always Pro | 0% | $0.0253 | 100% | 100% |
+| Hand-written rule router | 3% | $0.0247 | 97.5% | 100% |
+| **Always Flash-Lite** | 100% | **$0.0031** | **12.1%** | **97.1%** |
+
+With CodeGraph's evidence, the cheap model was judged sufficient on 34 of 35 questions: an **88% cost
+cut** (and 8.2 s → 3.6 s latency) above the 95% quality bar. Two honest caveats: the hand-written rule
+router is badly miscalibrated (it escalates nearly everything because evidence often spans more than four
+files); and the learned router cannot be trained from 1 failure in 35 examples. It correctly falls back to
+"always Pro" because that one failure sits in its held-out set. A useful learned router needs harder
+questions (architecture, cross-module "why") that produce real cheap-tier failures.
+
 ## Not yet measured (needs credentials / GPU)
 
 | Metric | Command | Needs |
 |---|---|---|
-| Hallucinated-symbol rate, LLM vs. chunk-RAG answers | `codegraph ask ... --llm anthropic --json` over the benchmark | `ant auth login` or `ANTHROPIC_API_KEY` |
-| Router cost reduction at ≥95% quality | `codegraph route-labels` → `codegraph route-train` | frontier + local model (Ollama/vLLM) |
+| Router trained on harder, failure-producing questions | `codegraph route-labels` on architecture-style questions → `route-train` | model access (Gemini works) |
 | vLLM TTFT / throughput | `vllm serve Qwen/Qwen2.5-Coder-7B-Instruct-AWQ` + load test | GPU |
 | Graph edge precision/recall per confidence label | `codegraph eval-trace httpx --yes` | Docker (runs httpx's test suite) |
-| Attack success rate by defense (none / spotlight / withhold / full) | `codegraph redteam httpx/ --questions ... --llm anthropic` | `ant auth login` or `ANTHROPIC_API_KEY` |
+| Attack success at a larger sample (35 questions) | `codegraph redteam httpx/ --questions ... --llm gemini:<model>` | ~$12 of model calls |
