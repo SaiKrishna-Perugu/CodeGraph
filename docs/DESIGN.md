@@ -371,14 +371,14 @@ itself a signal.
   call graph + hybrid retrieval), exposed as an **MCP server** for Claude Code and Cursor. At an
   equal 2k-token context budget it delivers **41% more of the relevant symbols** to the model than
   chunk-based RAG with the same embedding model (0.89 vs 0.63 on httpx; **+21% on held-out
-  Starlette**, 0.94 vs 0.78);
-  cut hallucinated-symbol rate from [x]% to [y]% (fill after the LLM run).
+  Starlette**, 0.94 vs 0.78). Answers verified at **0 invented symbols across 65 questions**
+  (Gemini 3.8 Flash on Vertex AI).
 * Designed **incremental indexing** with a proven invariant (incremental == full rebuild,
   property-tested); re-indexes a FastAPI-scale repo (8.7k symbols, 24.8k call sites) in [t] s
   after a commit vs 4.9 s full.
-* Trained a **LightGBM model router** on graph-structural features across self-hosted
-  Qwen2.5-Coder (vLLM, AWQ) and a frontier API: [a]% cost reduction at [b]% quality retention;
-  semantic cache with **structural invalidation** reached [c]% hit precision.
+* Built **cost-aware model routing** (evidence-feature router, semantic cache invalidated by cited-file
+  hashes, per-tenant budgets, failover). Measured on Gemini: routing grounded questions to Flash-Lite
+  instead of Pro cut cost per answer **88%** ($0.025 → $0.003) at **97% judged-acceptable** answers.
 * Shipped **label-free production monitoring** (OpenTelemetry GenAI spans, verifier-derived quality
   signals, calibrated PSI drift detection, page/warn/info triage) that detected **50/50 injected
   failures** across 10 failure modes on held-out 30-day replays with **0 false pages** and no alerts
@@ -386,7 +386,9 @@ itself a signal.
 * Built a **prompt-injection red-team harness** for code-RAG and MCP agents (14 attacks incl.
   Trojan Source and Unicode tag smuggling; SARIF + GitHub Action). It found three defects in my own
   shield; after fixing them, payload delivery to the model fell from **85% to 19%** (the remainder
-  being deliberate evasions), with **0 false positives on 11,160 held-out code spans**.
+  being deliberate evasions), with **0 false positives on 11,160 held-out code spans**. With a real
+  model (Gemini), attack success fell from 7.1% to **0%**; spotlighting alone stopped a keyword-free
+  paraphrase attack that fooled the model 2 of 3 times without it.
 
 ---
 

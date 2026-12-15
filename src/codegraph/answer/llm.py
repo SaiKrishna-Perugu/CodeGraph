@@ -179,6 +179,63 @@ def load_gemini_key() -> str | None:
     return None
 
 
+def gemini_uses_vertex() -> bool:
+    """Vertex AI (Google Cloud) instead of the Gemini Developer API.
+
+    True for LLM_PROVIDER=vertex_adc|vertex, GOOGLE_GENAI_USE_VERTEXAI=true, or CODEGRAPH_GEMINI_BACKEND=vertex.
+    """
+    provider = os.environ.get("CODEGRAPH_GEMINI_BACKEND") or os.environ.get("LLM_PROVIDER") or ""
+    return provider.lower() in ("vertex", "vertex_adc", "vertexai") or \
+        os.environ.get("GOOGLE_GENAI_USE_VERTEXAI", "").lower() in ("1", "true", "yes")
+
+
+def make_gemini_client():
+    """A google-genai client for Vertex AI (Application Default Credentials) or the Developer API (key).
+
+    Vertex: credentials come from `gcloud auth application-default login`; GOOGLE_CLOUD_PROJECT is used as
+    the quota project (needed for some calls with user credentials) and GOOGLE_CLOUD_LOCATION defaults to
+    "global". No API key is involved.
+    """
+    from google import genai  # optional dependency: `pip install codegraph-rag[gemini]`
+
+    if gemini_uses_vertex():
+        import google.auth
+
+        project = os.environ.get("GOOGLE_CLOUD_PROJECT")
+        if not project:
+            raise RuntimeError("Vertex AI needs GOOGLE_CLOUD_PROJECT (and `gcloud auth application-default login`)")
+        creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"], quota_project_id=project)
+        return genai.Client(vertexai=True, project=project,
+                            location=os.environ.get("GOOGLE_CLOUD_LOCATION", "global"), credentials=creds)
+    key = load_gemini_key()
+    if not key:
+        raise RuntimeError(f"no Gemini key: set GEMINI_API_KEY or put it in {GEMINI_KEY_FILE} "
+                           "(or set LLM_PROVIDER=vertex_adc to use Google Cloud credentials)")
+    return genai.Client(api_key=key)
+
+
+def load_dotenv(path: str = ".env") -> list[str]:
+    """Load KEY=VALUE lines from a .env file into os.environ without overriding existing variables.
+
+    Returns the names loaded (never the values). Comments, blank lines and `export ` prefixes are handled.
+    """
+    if not os.path.isfile(path):
+        return []
+    loaded = []
+    with open(path, encoding="utf-8-sig") as fh:
+        for line in fh:
+            m = re.match(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$", line)
+            if not m or line.lstrip().startswith("#"):
+                continue
+            name, value = m.group(1), m.group(2)
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                value = value[1:-1]
+            if name not in os.environ:
+                os.environ[name] = value
+                loaded.append(name)
+    return loaded
+
+
 class GeminiLLM:
     """Gemini via the official google-genai SDK. Retries 429/5xx with exponential backoff."""
 
@@ -194,12 +251,7 @@ class GeminiLLM:
     @property
     def client(self):
         if self._client is None:
-            from google import genai  # optional dependency: `pip install codegraph-rag[gemini]`
-
-            key = load_gemini_key()
-            if not key:
-                raise RuntimeError(f"no Gemini key: set GEMINI_API_KEY or put it in {GEMINI_KEY_FILE}")
-            self._client = genai.Client(api_key=key)
+            self._client = make_gemini_client()
         return self._client
 
     def complete(self, system: str, user: str, max_tokens: int = 4000) -> LLMResult:

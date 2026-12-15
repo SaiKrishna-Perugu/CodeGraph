@@ -21,7 +21,8 @@ deterministic verifier checks every symbol the answer names.
 | 4 · Monitoring | Telemetry per answer (async, PII-redacted, OpenTelemetry GenAI spans); label-free quality signals from the verifier; calibrated query-drift detection; triage that pages on regressions but only *informs* on benign topic shifts; webhook alerts. Held-out replay: 50/50 failures detected, 0 false pages, 12 µs overhead |
 | 5 · Red team | 14-attack indirect-injection suite planted into a copy of a repo; measures what reaches the model and MCP clients with the shield off/on (and attack success with `--llm`); output filter for exfiltration links; system-prompt canary; `codegraph scan` → SARIF; reusable GitHub Action. httpx: delivery 85% → 19%, 0 false positives on 11k held-out spans |
 | 6 · Packaging | FastAPI service (API keys → tenants, spend caps, OpenTelemetry), Dockerfile + Compose with Jaeger, CI that builds the image and smoke-tests it; held-out retrieval benchmark on Starlette |
-| Next | Model-backed measurements (answer hallucination rate, attack success, routing savings), PyPI release, demo video |
+| Measured with Gemini | Answers: 0 invented symbols in 65 questions (CodeGraph and chunk RAG tied); red team: attack success 7.1% → 0% with the shield; routing: Flash-Lite instead of Pro cuts cost 88% at 97% acceptable answers. Total spend $3.17 ([details](docs/RESULTS.md#model-backed-measurements-gemini-on-vertex-ai)) |
+| Next | Graph accuracy via runtime traces (needs Docker), harder routing questions, PyPI release, demo video |
 
 ## Run it with Docker (one command)
 
@@ -72,7 +73,17 @@ codegraph findings                         # secrets + prompt-injection findings
 |---|---|
 | `none` (default) | Extractive answer: ranked, cited evidence. No model calls. |
 | `anthropic` | `claude-opus-5-5` (override with `anthropic:<model>` or `$CODEGRAPH_MODEL`). Sign in with `ant auth login`, or set `ANTHROPIC_API_KEY`. |
+| `gemini:<model>` | Google Gemini via the official `google-genai` SDK. Either a Gemini Developer API key (`GEMINI_API_KEY`), or **Vertex AI** with your Google Cloud login: `LLM_PROVIDER=vertex_adc`, `GOOGLE_CLOUD_PROJECT`, optional `GOOGLE_CLOUD_LOCATION` (default `global`), after `gcloud auth application-default login`. `codegraph models` lists what you can call. |
 | `openai:<model>@<url>` | Any OpenAI-compatible server, e.g. `openai:qwen2.5-coder:7b@http://localhost:11434/v1` (Ollama) or a vLLM endpoint. Keeps proprietary code on your machine. |
+
+Settings can live in a gitignored `.env` in the folder you run `codegraph` from (it never overrides
+variables already set), for example:
+
+```dotenv
+LLM_PROVIDER=vertex_adc
+GOOGLE_CLOUD_PROJECT=my-project
+GOOGLE_CLOUD_LOCATION=global
+```
 
 `--json` prints the full record: evidence pack, verification (hallucinated-symbol rate, citation
 validity), token usage, per-stage timings and routing.

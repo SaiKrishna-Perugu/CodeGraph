@@ -488,27 +488,23 @@ def serve(
 
 @app.command()
 def models(provider: str = typer.Option("gemini", "--provider", help="gemini")) -> None:
-    """List models your Gemini key can call (generateContent), newest names first."""
-    from codegraph.answer.llm import load_gemini_key
+    """List Gemini models available to you (Vertex AI if LLM_PROVIDER=vertex_adc, else the API key)."""
+    from codegraph.answer.llm import gemini_uses_vertex, make_gemini_client
 
     if provider != "gemini":
         typer.echo("only --provider gemini is supported", err=True)
         raise typer.Exit(2)
-    if not load_gemini_key():
-        typer.echo("no Gemini key: set GEMINI_API_KEY or write it to ~/.config/codegraph/gemini_api_key", err=True)
-        raise typer.Exit(2)
-    from google import genai
-
-    from codegraph.answer.llm import load_gemini_key as _k
-
-    client = genai.Client(api_key=_k())
-    names = []
-    for m in client.models.list():
-        actions = getattr(m, "supported_actions", None) or []
-        if "generateContent" in actions:
-            names.append((m.name.removeprefix("models/"), getattr(m, "display_name", "")))
-    for name, display in sorted(names, reverse=True):
-        typer.echo(f"{name:<45} {display}")
+    try:
+        client = make_gemini_client()
+    except RuntimeError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from exc
+    vertex = gemini_uses_vertex()
+    listing = client.models.list(config={"query_base": True, "page_size": 300}) if vertex else client.models.list()
+    names = sorted({m.name.split("/")[-1] for m in listing if m.name.split("/")[-1].startswith("gemini")}, reverse=True)
+    typer.echo(f"{len(names)} Gemini models via {'Vertex AI' if vertex else 'Gemini Developer API'}:")
+    for name in names:
+        typer.echo(f"  {name}")
 
 
 @app.command(name="bench-answers")
@@ -575,6 +571,10 @@ def eval_trace(
 
 
 def main() -> None:
+    # A project-local .env (gitignored) can hold provider settings; it never overrides real env vars.
+    from codegraph.answer.llm import load_dotenv
+
+    load_dotenv(os.environ.get("CODEGRAPH_DOTENV", ".env"))
     # Click expands wildcards in arguments on Windows; globs like `--exclude "tests/*"` must reach us intact.
     app(windows_expand_args=False)
 
