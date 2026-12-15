@@ -156,11 +156,26 @@ def load_gemini_key() -> str | None:
     for var in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
         if os.environ.get(var):
             return os.environ[var].strip()
-    path = os.path.expanduser(GEMINI_KEY_FILE)
-    if os.path.exists(path):
-        with open(path, encoding="utf-8-sig") as fh:
-            key = fh.readline().strip()
-        return key or None
+    if os.name == "nt":  # a user variable set in Windows Settings, without restarting this process
+        try:
+            import winreg
+
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
+                for var in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+                    try:
+                        value = str(winreg.QueryValueEx(k, var)[0]).strip()
+                    except FileNotFoundError:
+                        continue
+                    if value:
+                        return value
+        except OSError:
+            pass
+    for path in (os.path.expanduser(GEMINI_KEY_FILE), os.path.expanduser(GEMINI_KEY_FILE + ".txt")):
+        if os.path.exists(path):
+            with open(path, encoding="utf-8-sig") as fh:
+                key = fh.readline().strip()
+            if key:
+                return key
     return None
 
 
