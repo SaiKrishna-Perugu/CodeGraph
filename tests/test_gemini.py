@@ -72,6 +72,7 @@ def test_gemini_does_not_retry_client_errors_and_maps_blocks(monkeypatch):
 def test_key_loading_prefers_env_then_file(monkeypatch, tmp_path):
     for v in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
         monkeypatch.delenv(v, raising=False)
+    monkeypatch.setattr("os.name", "posix")  # never read the developer's real Windows registry in tests
     monkeypatch.setattr("os.path.expanduser", lambda p: str(tmp_path / "key"))
     assert load_gemini_key() is None
     (tmp_path / "key").write_text("﻿file-key\n", encoding="utf-8")
