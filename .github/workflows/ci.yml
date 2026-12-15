@@ -20,3 +20,21 @@ jobs:
         run: |
           codegraph index . --db .codegraph/self.db
           codegraph stats --db .codegraph/self.db
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t codegraph .
+      - name: Smoke test - index this repo inside the container and query the API
+        run: |
+          docker run -d --name cg -p 8000:8000 -v "$PWD:/repo:ro" codegraph
+          for i in $(seq 1 90); do curl -fs localhost:8000/health && break; sleep 2; done
+          curl -fs "localhost:8000/v1/symbols/index_repo/callers" | tee callers.json
+          grep -q '"symbol":"codegraph.indexer.index_repo"' callers.json
+          curl -fs -X POST localhost:8000/v1/ask -H 'content-type: application/json' \
+            -d '{"question": "Who calls `index_repo`?"}' | grep -q '"route":"graph"'
+      - name: Container logs
+        if: always()
+        run: docker logs cg | tail -20

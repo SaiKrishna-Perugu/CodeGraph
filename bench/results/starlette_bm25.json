@@ -1,0 +1,337 @@
+{
+ "questions": 30,
+ "k": 5,
+ "embedder": null,
+ "index_build_s": 0.71,
+ "cards": 2231,
+ "chunks": 257,
+ "rank": {
+  "cards/bm25": {
+   "recall": 0.6778,
+   "hit": 0.8333,
+   "file_recall": 0.85,
+   "mrr": 0.5289,
+   "tokens": 1567.5333
+  },
+  "chunks/bm25": {
+   "recall": 0.7722,
+   "hit": 0.8333,
+   "file_recall": 0.8833,
+   "mrr": 0.6151,
+   "tokens": 4250.8
+  }
+ },
+ "equal_budget_recall": {
+  "chunks/bm25@2000": 0.5778,
+  "codegraph/bm25@2000": 0.7833,
+  "codegraph-source-only/bm25@2000": 0.6778,
+  "chunks/bm25@4000": 0.7389,
+  "codegraph/bm25@4000": 0.8333,
+  "codegraph-source-only/bm25@4000": 0.6611,
+  "chunks/bm25@8000": 0.9333,
+  "codegraph/bm25@8000": 0.95,
+  "codegraph-source-only/bm25@8000": 0.6611
+ },
+ "per_question": [
+  {
+   "id": "starlette-01",
+   "cards/bm25": [
+    "starlette.schemas.BaseSchemaGenerator._remove_converter",
+    "benchmarks.routing_benchmark.build_router",
+    "benchmarks.multipart_benchmark.BenchmarkCase",
+    "starlette.staticfiles.StaticFiles.file_response",
+    "starlette.middleware.opentelemetry.OpenTelemetryMiddleware"
+   ]
+  },
+  {
+   "id": "starlette-02",
+   "cards/bm25": [
+    "starlette.routing.Router.app",
+    "starlette.routing.Route.matches",
+    "starlette.routing.WebSocketRoute.matches",
+    "starlette.routing.Mount.matches",
+    "starlette.routing.Mount"
+   ]
+  },
+  {
+   "id": "starlette-03",
+   "cards/bm25": [
+    "starlette.routing.Router.app",
+    "starlette.applications.Starlette.__init__",
+    "starlette.applications.Starlette",
+    "benchmarks.routing_benchmark.http_scope",
+    "starlette.routing.BaseRoute.__call__"
+   ]
+  },
+  {
+   "id": "starlette-04",
+   "cards/bm25": [
+    "starlette.routing.Router.url_path_for",
+    "starlette.routing.Host.url_path_for",
+    "starlette.routing.BaseRoute.url_path_for",
+    "starlette.routing.Mount.url_path_for",
+    "starlette.routing.NoMatchFound"
+   ]
+  },
+  {
+   "id": "starlette-05",
+   "cards/bm25": [
+    "starlette.routing.Mount.url_path_for",
+    "starlette.routing.Host.url_path_for",
+    "starlette.schemas.BaseSchemaGenerator",
+    "starlette.schemas.BaseSchemaGenerator.get_endpoints",
+    "starlette.routing.Route.url_path_for"
+   ]
+  },
+  {
+   "id": "starlette-06",
+   "cards/bm25": [
+    "starlette.routing.Host.matches",
+    "starlette.routing.Host",
+    "starlette._utils.parse_host_header",
+    "starlette.routing.Host.url_path_for",
+    "starlette.routing"
+   ]
+  },
+  {
+   "id": "starlette-07",
+   "cards/bm25": [
+    "starlette.middleware.base._CachedRequest.wrapped_receive",
+    "starlette.middleware.base._CachedRequest",
+    "starlette.middleware.base.BaseHTTPMiddleware",
+    "starlette.endpoints.HTTPEndpoint",
+    "starlette._exception_handler.wrap_app_handling_exceptions.wrapped_app"
+   ]
+  },
+  {
+   "id": "starlette-08",
+   "cards/bm25": [
+    "starlette.applications.Starlette.build_middleware_stack",
+    "starlette.applications.Starlette",
+    "starlette.applications.Starlette.__init__",
+    "starlette._exception_handler.wrap_app_handling_exceptions",
+    "starlette.middleware.errors.ServerErrorMiddleware"
+   ]
+  },
+  {
+   "id": "starlette-09",
+   "cards/bm25": [
+    "starlette.middleware.errors.ServerErrorMiddleware",
+    "starlette.applications.Starlette.add_exception_handler",
+    "starlette.middleware.exceptions.ExceptionMiddleware.add_exception_handler",
+    "starlette._exception_handler._lookup_exception_handler",
+    "starlette._exception_handler.wrap_app_handling_exceptions"
+   ]
+  },
+  {
+   "id": "starlette-10",
+   "cards/bm25": [
+    "starlette.middleware.errors.ServerErrorMiddleware",
+    "starlette.middleware.errors.ServerErrorMiddleware.__call__",
+    "starlette.middleware.errors.ServerErrorMiddleware.generate_plain_text",
+    "starlette.middleware.errors.ServerErrorMiddleware.__init__",
+    "starlette.middleware.errors.ServerErrorMiddleware.generate_html"
+   ]
+  },
+  {
+   "id": "starlette-11",
+   "cards/bm25": [
+    "starlette.middleware.cors.CORSMiddleware.__call__",
+    "starlette.middleware.cors.CORSMiddleware.preflight_response",
+    "starlette.middleware.cors.CORSMiddleware",
+    "starlette.middleware.cors.CORSMiddleware.__init__",
+    "starlette._exception_handler.wrap_app_handling_exceptions"
+   ]
+  },
+  {
+   "id": "starlette-12",
+   "cards/bm25": [
+    "starlette.middleware.cors.CORSMiddleware.is_allowed_origin",
+    "starlette.middleware.cors.CORSMiddleware.send",
+    "starlette.middleware.cors.CORSMiddleware",
+    "starlette.middleware.cors.CORSMiddleware.preflight_response",
+    "starlette.middleware.cors.CORSMiddleware.allow_explicit_origin"
+   ]
+  },
+  {
+   "id": "starlette-13",
+   "cards/bm25": [
+    "starlette.middleware.sessions.SessionMiddleware.__call__",
+    "starlette.middleware.sessions.SessionMiddleware.__call__.send_wrapper",
+    "starlette.middleware.sessions.SessionMiddleware",
+    "starlette.middleware.sessions.SessionMiddleware.__init__",
+    "starlette.requests.HTTPConnection.cookies"
+   ]
+  },
+  {
+   "id": "starlette-14",
+   "cards/bm25": [
+    "starlette.middleware.gzip.GZipResponder.apply_compression",
+    "starlette.middleware.gzip.GZipResponder",
+    "starlette.middleware.gzip.GZipResponder._compress_body",
+    "starlette.middleware.gzip.IdentityResponder.apply_compression",
+    "starlette.middleware.gzip.GZipResponder.compressor"
+   ]
+  },
+  {
+   "id": "starlette-15",
+   "cards/bm25": [
+    "starlette.testclient._TestClientTransport.handle_request",
+    "starlette._utils.parse_host_header",
+    "starlette.middleware.trustedhost.TrustedHostMiddleware.__call__",
+    "starlette.routing.Host.matches",
+    "starlette.middleware.trustedhost.TrustedHostMiddleware"
+   ]
+  },
+  {
+   "id": "starlette-16",
+   "cards/bm25": [
+    "starlette.endpoints.HTTPEndpoint.method_not_allowed",
+    "starlette.middleware.exceptions.ExceptionMiddleware.http_exception",
+    "starlette.endpoints.HTTPEndpoint",
+    "benchmarks.routing_benchmark.endpoint",
+    "starlette.middleware.body_limit.RequestBodyLimitResponder.send_with_limit"
+   ]
+  },
+  {
+   "id": "starlette-17",
+   "cards/bm25": [
+    "starlette.middleware.body_limit.RequestBodyLimitMiddleware",
+    "starlette.middleware.body_limit.RequestBodyLimitResponder",
+    "starlette.middleware.body_limit.RequestBodyLimitResponder.receive_with_limit",
+    "starlette.middleware.body_limit.RequestBodyLimitMiddleware.__init__",
+    "starlette.middleware.body_limit.RequestBodyLimitResponder.__init__"
+   ]
+  },
+  {
+   "id": "starlette-18",
+   "cards/bm25": [
+    "starlette.authentication.AuthenticationBackend.authenticate",
+    "starlette.middleware.authentication.AuthenticationMiddleware.__call__",
+    "starlette.authentication",
+    "starlette.authentication.AuthenticationBackend",
+    "starlette.middleware.authentication.AuthenticationMiddleware"
+   ]
+  },
+  {
+   "id": "starlette-19",
+   "cards/bm25": [
+    "starlette.authentication.requires.decorator.websocket_wrapper",
+    "starlette.authentication.requires.decorator",
+    "starlette.authentication.requires.decorator.async_wrapper",
+    "starlette.authentication.requires.decorator.sync_wrapper",
+    "starlette.authentication.requires"
+   ]
+  },
+  {
+   "id": "starlette-20",
+   "cards/bm25": [
+    "starlette.datastructures.FormData",
+    "starlette.requests.Request._get_form",
+    "benchmarks.urlencoded_benchmark",
+    "starlette.datastructures.URL",
+    "benchmarks.urlencoded_benchmark.FormApp.__init__"
+   ]
+  },
+  {
+   "id": "starlette-21",
+   "cards/bm25": [
+    "starlette.schemas.BaseSchemaGenerator.parse_docstring",
+    "starlette.requests.HTTPConnection.cookies",
+    "starlette._utils.parse_host_header",
+    "starlette.requests.cookie_parser",
+    "starlette.routing.Host.matches"
+   ]
+  },
+  {
+   "id": "starlette-22",
+   "cards/bm25": [
+    "starlette.middleware.sessions.SessionMiddleware.__init__",
+    "starlette.middleware.sessions.SessionMiddleware",
+    "starlette.responses.Response.set_cookie",
+    "starlette.middleware.sessions.SessionMiddleware.__call__",
+    "starlette.middleware.sessions.SessionMiddleware.__call__.send_wrapper"
+   ]
+  },
+  {
+   "id": "starlette-23",
+   "cards/bm25": [
+    "starlette.responses.Response.init_headers",
+    "starlette.responses.Response",
+    "starlette.responses.FileResponse.generate_multipart",
+    "starlette.middleware.body_limit._get_content_length",
+    "starlette.responses.FileResponse._handle_multiple_ranges"
+   ]
+  },
+  {
+   "id": "starlette-24",
+   "cards/bm25": [
+    "starlette.staticfiles.StaticFiles.get_response",
+    "starlette.responses.FileResponse._should_use_range",
+    "starlette.responses.FileResponse._parse_range_header",
+    "starlette.staticfiles.StaticFiles.get_path",
+    "starlette.responses.FileResponse._handle_multiple_ranges"
+   ]
+  },
+  {
+   "id": "starlette-25",
+   "cards/bm25": [
+    "starlette.staticfiles.StaticFiles.lookup_path",
+    "starlette.staticfiles.StaticFiles",
+    "starlette.staticfiles.StaticFiles.get_directories",
+    "starlette.staticfiles.StaticFiles.check_config",
+    "starlette.staticfiles.StaticFiles.__init__"
+   ]
+  },
+  {
+   "id": "starlette-26",
+   "cards/bm25": [
+    "starlette.staticfiles.StaticFiles.is_not_modified",
+    "starlette.staticfiles.StaticFiles",
+    "starlette.staticfiles.StaticFiles.get_directories",
+    "starlette.staticfiles.StaticFiles.file_response",
+    "starlette.staticfiles"
+   ]
+  },
+  {
+   "id": "starlette-27",
+   "cards/bm25": [
+    "starlette.responses.StreamingResponse.listen_for_disconnect",
+    "starlette.responses.StreamingResponse.__call__",
+    "starlette.responses.StreamingResponse",
+    "starlette.testclient._TestClientTransport.handle_request.receive",
+    "starlette.concurrency._StopIteration"
+   ]
+  },
+  {
+   "id": "starlette-28",
+   "cards/bm25": [
+    "starlette.templating.Jinja2Templates.TemplateResponse",
+    "starlette.middleware.base.BaseHTTPMiddleware.__call__.call_next",
+    "starlette.middleware.base.BaseHTTPMiddleware.__call__",
+    "starlette.middleware.base.BaseHTTPMiddleware.__call__.call_next.send_no_error",
+    "starlette.background.BackgroundTask.__call__"
+   ]
+  },
+  {
+   "id": "starlette-29",
+   "cards/bm25": [
+    "benchmarks._utils.ASGIRunner",
+    "benchmarks.gzip_benchmark.response_pair",
+    "benchmarks.gzip_benchmark.test_gzip_event_loop_responsiveness",
+    "benchmarks._utils.ASGIRunner.__init__",
+    "benchmarks._utils.ASGIRunner.close"
+   ]
+  },
+  {
+   "id": "starlette-30",
+   "cards/bm25": [
+    "starlette.config.Config",
+    "starlette.templating.Jinja2Templates.__init__",
+    "starlette.config.Config.get",
+    "starlette.config.Config.__init__",
+    "starlette.config.Config._read_file"
+   ]
+  }
+ ]
+}

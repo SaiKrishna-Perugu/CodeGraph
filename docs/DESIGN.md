@@ -358,7 +358,7 @@ stronger labels (`import`, `inferred`).
 | 7 | ✅ Router labelling/training/Pareto code · ⏳ run on real models | Cost reduction at quality retention |
 | 8 | ✅ OTel spans, drift detection, triage, webhook alerts; 30-day replay with 10 failure modes · ⏳ Grafana | 50/50 detected, 0 false pages (held-out seeds) |
 | 9 | ✅ Spotlighting, canary, output filter, `redteam` CLI, SARIF + GitHub Action · ⏳ ASR with a model | Payload delivery 85% → 19%; 0 FPs on 11k held-out spans |
-| 10 | Docker Compose, Cloud Run, PyPI release, README results tables, 2-minute demo video | **Blog post 2:** "Prompt injection through your codebase" |
+| 10 | ✅ FastAPI service, Dockerfile + Compose (Jaeger), CI image smoke test, held-out Starlette benchmark · ⏳ PyPI, Cloud Run, demo video | **Blog post 2:** "Prompt injection through your codebase" |
 
 Ship weekly. A public repo with 10 weeks of steady commits, each tied to a measured result, is
 itself a signal.
@@ -370,7 +370,8 @@ itself a signal.
 * Built **CodeGraph**, an open-source code-intelligence engine (Tree-sitter AST + deterministic
   call graph + hybrid retrieval), exposed as an **MCP server** for Claude Code and Cursor. At an
   equal 2k-token context budget it delivers **41% more of the relevant symbols** to the model than
-  chunk-based RAG with the same embedding model (0.89 vs 0.63 on a hand-labelled httpx benchmark);
+  chunk-based RAG with the same embedding model (0.89 vs 0.63 on httpx; **+21% on held-out
+  Starlette**, 0.94 vs 0.78);
   cut hallucinated-symbol rate from [x]% to [y]% (fill after the LLM run).
 * Designed **incremental indexing** with a proven invariant (incremental == full rebuild,
   property-tested); re-indexes a FastAPI-scale repo (8.7k symbols, 24.8k call sites) in [t] s

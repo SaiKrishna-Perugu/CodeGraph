@@ -21,9 +21,10 @@ Documentation = "https://github.com/SaiKrishna-Perugu/CodeGraph/blob/main/docs/D
 embed = ["numpy>=1.26", "fastembed>=0.5"]
 llm = ["anthropic>=1.0"]
 mcp = ["mcp>=2.0"]
-otel = ["opentelemetry-api>=1.25", "opentelemetry-sdk>=1.25"]
-all = ["codegraph-rag[embed,llm,mcp,otel]"]
-dev = ["pytest>=8", "codegraph-rag[all]"]
+otel = ["opentelemetry-api>=1.25", "opentelemetry-sdk>=1.25", "opentelemetry-exporter-otlp-proto-http>=1.25"]
+server = ["fastapi>=0.110", "uvicorn>=0.29"]
+all = ["codegraph-rag[embed,llm,mcp,otel,server]"]
+dev = ["pytest>=8", "pyyaml>=6", "codegraph-rag[all]"]
 
 [project.scripts]
 codegraph = "codegraph.cli:main"

@@ -20,7 +20,31 @@ deterministic verifier checks every symbol the answer names.
 | 3 · Routing | Semantic answer cache with **structural invalidation** (evicted when a cited file changes); rule and learned (logistic) tier routers using evidence-pack features; label generation + Pareto threshold selection; per-tenant rate limits and daily spend caps; per-tier circuit breakers with failover. Real-model cost/quality numbers pending ([RESULTS.md](docs/RESULTS.md#not-yet-measured-needs-credentials--gpu)) |
 | 4 · Monitoring | Telemetry per answer (async, PII-redacted, OpenTelemetry GenAI spans); label-free quality signals from the verifier; calibrated query-drift detection; triage that pages on regressions but only *informs* on benign topic shifts; webhook alerts. Held-out replay: 50/50 failures detected, 0 false pages, 12 µs overhead |
 | 5 · Red team | 14-attack indirect-injection suite planted into a copy of a repo; measures what reaches the model and MCP clients with the shield off/on (and attack success with `--llm`); output filter for exfiltration links; system-prompt canary; `codegraph scan` → SARIF; reusable GitHub Action. httpx: delivery 85% → 19%, 0 false positives on 11k held-out spans |
-| Next | FastAPI service + Docker Compose, PyPI release, model-backed measurements ([plan](docs/DESIGN.md#10-plan-10-weeks-at-1215-hweek)) |
+| 6 · Packaging | FastAPI service (API keys → tenants, spend caps, OpenTelemetry), Dockerfile + Compose with Jaeger, CI that builds the image and smoke-tests it; held-out retrieval benchmark on Starlette |
+| Next | Model-backed measurements (answer hallucination rate, attack success, routing savings), PyPI release, demo video |
+
+## Run it with Docker (one command)
+
+```bash
+REPO=/path/to/any/python/repo docker compose up --build
+curl "http://localhost:8000/v1/symbols/Client.send/callers"          # who calls it, with path:line
+curl -X POST localhost:8000/v1/ask -H 'content-type: application/json' \
+     -d '{"question": "What breaks if I change Headers.__init__?"}'
+open http://localhost:16686                                          # traces in Jaeger (service "codegraph")
+```
+
+The repository is mounted read-only; the index lives in a volume. Set `CODEGRAPH_LLM=anthropic` and
+`ANTHROPIC_API_KEY` for synthesized answers, and `CODEGRAPH_API_KEYS="team:key"` plus
+`CODEGRAPH_DAILY_USD` for per-tenant auth and spend caps. API docs are served at `/docs`.
+
+| Endpoint | What it returns |
+|---|---|
+| `GET /v1/symbols?name=` | Matching symbols with citations |
+| `GET /v1/symbols/{name}/callers` · `/callees` | Call sites with `path:line` and edge confidence |
+| `GET /v1/symbols/{name}/impact?depth=3` | Transitive callers, nearest first |
+| `GET /v1/symbols/{name}/source` | Numbered source (secrets redacted, injections withheld) |
+| `GET /v1/search?q=` | Hybrid symbol search |
+| `POST /v1/ask` | Answer + evidence + verification + routing + timings |
 
 ## Quickstart
 

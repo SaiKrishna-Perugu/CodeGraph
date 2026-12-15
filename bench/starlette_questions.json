@@ -1,0 +1,263 @@
+{
+ "repo": "starlette",
+ "source": "https://github.com/encode/starlette (main tarball)",
+ "labeled_by": "hand, from source, before running any retriever on this repo; held out (no tuning)",
+ "questions": [
+  {
+   "id": "starlette-01",
+   "question": "How are path parameters like {id:int} in a route path turned into a regular expression?",
+   "type": "explain",
+   "symbols": [
+    "starlette.routing.compile_path"
+   ]
+  },
+  {
+   "id": "starlette-02",
+   "question": "How does a route decide whether it matches an incoming request's path and method?",
+   "type": "flow",
+   "symbols": [
+    "starlette.routing.Route.matches"
+   ]
+  },
+  {
+   "id": "starlette-03",
+   "question": "How does the router dispatch a request to the first matching route and handle 404s?",
+   "type": "flow",
+   "symbols": [
+    "starlette.routing.Router.app",
+    "starlette.routing.Router.not_found"
+   ]
+  },
+  {
+   "id": "starlette-04",
+   "question": "How is a URL built in reverse from a route name and path parameters?",
+   "type": "explain",
+   "symbols": [
+    "starlette.routing.Router.url_path_for",
+    "starlette.routing.Route.url_path_for",
+    "starlette.routing.replace_params"
+   ]
+  },
+  {
+   "id": "starlette-05",
+   "question": "How does a mounted sub-application strip its prefix and route the remaining path?",
+   "type": "flow",
+   "symbols": [
+    "starlette.routing.Mount.matches",
+    "starlette.routing.Mount.handle"
+   ]
+  },
+  {
+   "id": "starlette-06",
+   "question": "How does host-based routing match on the Host header?",
+   "type": "explain",
+   "symbols": [
+    "starlette.routing.Host.matches"
+   ]
+  },
+  {
+   "id": "starlette-07",
+   "question": "How is a plain function endpoint wrapped into an ASGI app that receives a Request?",
+   "type": "explain",
+   "symbols": [
+    "starlette.routing.request_response"
+   ]
+  },
+  {
+   "id": "starlette-08",
+   "question": "Where is the middleware stack assembled around the router, including error and exception handling?",
+   "type": "locate",
+   "symbols": [
+    "starlette.applications.Starlette.build_middleware_stack"
+   ]
+  },
+  {
+   "id": "starlette-09",
+   "question": "How is the right exception handler looked up for a raised exception type?",
+   "type": "flow",
+   "symbols": [
+    "starlette._exception_handler._lookup_exception_handler",
+    "starlette._exception_handler.wrap_app_handling_exceptions"
+   ]
+  },
+  {
+   "id": "starlette-10",
+   "question": "How does the server error middleware render a traceback page in debug mode?",
+   "type": "explain",
+   "symbols": [
+    "starlette.middleware.errors.ServerErrorMiddleware.debug_response",
+    "starlette.middleware.errors.ServerErrorMiddleware.generate_html"
+   ]
+  },
+  {
+   "id": "starlette-11",
+   "question": "How does CORS handling answer preflight OPTIONS requests?",
+   "type": "explain",
+   "symbols": [
+    "starlette.middleware.cors.CORSMiddleware.preflight_response"
+   ]
+  },
+  {
+   "id": "starlette-12",
+   "question": "How does the CORS middleware decide whether an origin is allowed?",
+   "type": "explain",
+   "symbols": [
+    "starlette.middleware.cors.CORSMiddleware.is_allowed_origin"
+   ]
+  },
+  {
+   "id": "starlette-13",
+   "question": "How are session cookies signed and verified?",
+   "type": "flow",
+   "symbols": [
+    "starlette.middleware.sessions.SessionMiddleware.__call__",
+    "starlette.middleware.sessions.SessionMiddleware.__call__.send_wrapper"
+   ]
+  },
+  {
+   "id": "starlette-14",
+   "question": "How does gzip compression decide whether to compress a response body?",
+   "type": "explain",
+   "symbols": [
+    "starlette.middleware.gzip.GZipResponder.apply_compression",
+    "starlette.middleware.gzip.GZipMiddleware.__call__"
+   ]
+  },
+  {
+   "id": "starlette-15",
+   "question": "How are requests with an unexpected Host header rejected?",
+   "type": "locate",
+   "symbols": [
+    "starlette.middleware.trustedhost.TrustedHostMiddleware.__call__"
+   ]
+  },
+  {
+   "id": "starlette-16",
+   "question": "How are plain HTTP requests redirected to HTTPS?",
+   "type": "locate",
+   "symbols": [
+    "starlette.middleware.httpsredirect.HTTPSRedirectMiddleware.__call__"
+   ]
+  },
+  {
+   "id": "starlette-17",
+   "question": "How is a request body size limit enforced while the body is being received?",
+   "type": "flow",
+   "symbols": [
+    "starlette.middleware.body_limit.RequestBodyLimitResponder.receive_with_limit"
+   ]
+  },
+  {
+   "id": "starlette-18",
+   "question": "How does the authentication middleware attach a user and credentials to each request?",
+   "type": "flow",
+   "symbols": [
+    "starlette.middleware.authentication.AuthenticationMiddleware.__call__"
+   ]
+  },
+  {
+   "id": "starlette-19",
+   "question": "How does the decorator that requires authentication scopes check permissions?",
+   "type": "explain",
+   "symbols": [
+    "starlette.authentication.requires",
+    "starlette.authentication.has_required_scope"
+   ]
+  },
+  {
+   "id": "starlette-20",
+   "question": "How are form bodies parsed, both urlencoded and multipart?",
+   "type": "flow",
+   "symbols": [
+    "starlette.requests.Request._get_form",
+    "starlette.formparsers.MultiPartParser.parse",
+    "starlette.formparsers.FormParser.parse"
+   ]
+  },
+  {
+   "id": "starlette-21",
+   "question": "How is the Cookie request header parsed into a dictionary?",
+   "type": "locate",
+   "symbols": [
+    "starlette.requests.cookie_parser"
+   ]
+  },
+  {
+   "id": "starlette-22",
+   "question": "How does a response set a cookie with options like max age and same-site?",
+   "type": "explain",
+   "symbols": [
+    "starlette.responses.Response.set_cookie"
+   ]
+  },
+  {
+   "id": "starlette-23",
+   "question": "How are Content-Length and Content-Type headers populated for a response?",
+   "type": "explain",
+   "symbols": [
+    "starlette.responses.Response.init_headers"
+   ]
+  },
+  {
+   "id": "starlette-24",
+   "question": "How does a file response serve HTTP range requests?",
+   "type": "flow",
+   "symbols": [
+    "starlette.responses.FileResponse._handle_single_range",
+    "starlette.responses.FileResponse._parse_range_header"
+   ]
+  },
+  {
+   "id": "starlette-25",
+   "question": "How do static files prevent path traversal outside the served directory?",
+   "type": "explain",
+   "symbols": [
+    "starlette.staticfiles.StaticFiles.lookup_path"
+   ]
+  },
+  {
+   "id": "starlette-26",
+   "question": "How does static file serving return 304 Not Modified using ETags?",
+   "type": "explain",
+   "symbols": [
+    "starlette.staticfiles.StaticFiles.is_not_modified"
+   ]
+  },
+  {
+   "id": "starlette-27",
+   "question": "How does a streaming response stop when the client disconnects?",
+   "type": "flow",
+   "symbols": [
+    "starlette.responses.StreamingResponse.listen_for_disconnect",
+    "starlette.responses.StreamingResponse.__call__"
+   ]
+  },
+  {
+   "id": "starlette-28",
+   "question": "How are background tasks run after the response has been sent?",
+   "type": "explain",
+   "symbols": [
+    "starlette.background.BackgroundTasks.__call__",
+    "starlette.background.BackgroundTask.__call__"
+   ]
+  },
+  {
+   "id": "starlette-29",
+   "question": "How are synchronous functions run without blocking the event loop?",
+   "type": "explain",
+   "symbols": [
+    "starlette.concurrency.run_in_threadpool"
+   ]
+  },
+  {
+   "id": "starlette-30",
+   "question": "How does the config loader read values from environment variables and .env files and cast them?",
+   "type": "flow",
+   "symbols": [
+    "starlette.config.Config.__call__",
+    "starlette.config.Config.get",
+    "starlette.config.Config._read_file"
+   ]
+  }
+ ]
+}
