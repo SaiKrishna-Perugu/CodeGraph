@@ -13,6 +13,10 @@ dependencies = [
     "numpy>=1.26",
 ]
 
+[project.urls]
+Repository = "https://github.com/SaiKrishna-Perugu/CodeGraph"
+Documentation = "https://github.com/SaiKrishna-Perugu/CodeGraph/blob/main/docs/DESIGN.md"
+
 [project.optional-dependencies]
 embed = ["numpy>=1.26", "fastembed>=0.5"]
 llm = ["anthropic>=1.0"]

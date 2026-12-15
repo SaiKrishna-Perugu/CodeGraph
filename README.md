@@ -1,5 +1,7 @@
 # CodeGraph-RAG
 
+[![ci](https://github.com/SaiKrishna-Perugu/CodeGraph/actions/workflows/ci.yml/badge.svg)](https://github.com/SaiKrishna-Perugu/CodeGraph/actions/workflows/ci.yml) [![codegraph-scan](https://github.com/SaiKrishna-Perugu/CodeGraph/actions/workflows/codegraph-scan.yml/badge.svg)](https://github.com/SaiKrishna-Perugu/CodeGraph/actions/workflows/codegraph-scan.yml)
+
 Code Q&A that answers from the **call graph**, not from text chunks. Tree-sitter parses the repo,
 a deterministic resolver builds a caller/callee graph with per-edge confidence labels, hybrid
 retrieval finds the relevant symbols, graph expansion pulls in their neighbours, and an LLM only
@@ -86,7 +88,7 @@ In GitHub Actions (uploads findings to code scanning):
 permissions: { contents: read, security-events: write }
 steps:
   - uses: actions/checkout@v4
-  - uses: <owner>/codegraph@<ref>
+  - uses: SaiKrishna-Perugu/CodeGraph@main
     with: { exclude: "tests/*", fail-on: injection }
 ```
 
