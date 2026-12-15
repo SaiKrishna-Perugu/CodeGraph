@@ -6,7 +6,9 @@
 * `OpenAICompatibleLLM`: self-hosted tier: any OpenAI-compatible server (vLLM, Ollama, llama.cpp)
   serving an open-weight model such as Qwen2.5-Coder. Uses only the standard library.
 
-Selected with a spec string: "anthropic", "anthropic:claude-sonnet-5-5",
+* `GeminiLLM`: Google Gemini through the official google-genai SDK ("gemini:<model>").
+
+Selected with a spec string: "anthropic", "anthropic:claude-sonnet-5-5", "gemini:<model>",
 "openai:qwen2.5-coder:7b@http://localhost:11434/v1", or "none" (extractive, no model).
 """
 
@@ -14,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 import urllib.request
 from dataclasses import dataclass, field
@@ -131,9 +134,150 @@ def get_llm(spec: str | None) -> LLM | None:
         return None
     if spec == "anthropic" or spec.startswith("anthropic:"):
         return AnthropicLLM(spec.split(":", 1)[1] if ":" in spec else None)
+    if spec == "gemini" or spec.startswith("gemini:"):
+        return GeminiLLM(spec.split(":", 1)[1] if ":" in spec else None)
     if spec.startswith("openai:"):
         model, _, base = spec[len("openai:") :].rpartition("@")
         if not model or not base:
             raise ValueError("expected openai:<model>@<base_url>, e.g. openai:qwen2.5-coder:7b@http://localhost:11434/v1")
         return OpenAICompatibleLLM(model, base)
     raise ValueError(f"unknown LLM spec {spec!r}")
+
+
+# ---- Google Gemini ------------------------------------------------------------------------------
+GEMINI_KEY_FILE = "~/.config/codegraph/gemini_api_key"
+
+
+def load_gemini_key() -> str | None:
+    """GEMINI_API_KEY / GOOGLE_API_KEY, else the first line of ~/.config/codegraph/gemini_api_key.
+
+    The file option exists so a key never has to be typed into a shell history or a chat transcript.
+    """
+    for var in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        if os.environ.get(var):
+            return os.environ[var].strip()
+    if os.name == "nt":  # a user variable set in Windows Settings, without restarting this process
+        try:
+            import winreg
+
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
+                for var in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+                    try:
+                        value = str(winreg.QueryValueEx(k, var)[0]).strip()
+                    except FileNotFoundError:
+                        continue
+                    if value:
+                        return value
+        except OSError:
+            pass
+    for path in (os.path.expanduser(GEMINI_KEY_FILE), os.path.expanduser(GEMINI_KEY_FILE + ".txt")):
+        if os.path.exists(path):
+            with open(path, encoding="utf-8-sig") as fh:
+                key = fh.readline().strip()
+            if key:
+                return key
+    return None
+
+
+class GeminiLLM:
+    """Gemini via the official google-genai SDK. Retries 429/5xx with exponential backoff."""
+
+    def __init__(self, model: str | None = None, max_retries: int = 8, temperature: float | None = None) -> None:
+        self.model = model or os.environ.get("CODEGRAPH_GEMINI_MODEL")
+        if not self.model:
+            raise ValueError("choose a Gemini model: gemini:<model> or $CODEGRAPH_GEMINI_MODEL (see `codegraph models`)")
+        self.name = f"gemini:{self.model}"
+        self.max_retries = max_retries
+        self.temperature = temperature
+        self._client = None
+
+    @property
+    def client(self):
+        if self._client is None:
+            from google import genai  # optional dependency: `pip install codegraph-rag[gemini]`
+
+            key = load_gemini_key()
+            if not key:
+                raise RuntimeError(f"no Gemini key: set GEMINI_API_KEY or put it in {GEMINI_KEY_FILE}")
+            self._client = genai.Client(api_key=key)
+        return self._client
+
+    def complete(self, system: str, user: str, max_tokens: int = 4000) -> LLMResult:
+        from google.genai import errors, types
+
+        config = types.GenerateContentConfig(
+            system_instruction=system,
+            # Thinking tokens share the output budget on thinking models: leave room for both.
+            max_output_tokens=max(max_tokens, 8192),
+            **({"temperature": self.temperature} if self.temperature is not None else {}),
+        )
+        t0 = time.perf_counter()
+        for attempt in range(self.max_retries + 1):
+            try:
+                resp = self.client.models.generate_content(model=self.model, contents=user, config=config)
+                break
+            except errors.APIError as exc:
+                retryable = exc.code in (429, 500, 502, 503, 504)
+                if not retryable or attempt == self.max_retries:
+                    raise
+                time.sleep(min(60.0, 2.0 ** attempt + 1.0))
+        cand = (resp.candidates or [None])[0]
+        finish = str(getattr(cand, "finish_reason", "") or "")
+        text = resp.text or ""
+        if not text and any(s in finish for s in ("SAFETY", "PROHIBITED", "BLOCKLIST", "SPII")):
+            raise LLMRefusal(f"Gemini blocked the response ({finish})")
+        u = resp.usage_metadata
+        out_tokens = (getattr(u, "candidates_token_count", 0) or 0) + (getattr(u, "thoughts_token_count", 0) or 0)
+        return LLMResult(
+            text=text,
+            model=self.model,
+            input_tokens=getattr(u, "prompt_token_count", 0) or 0,
+            output_tokens=out_tokens,
+            cache_read_tokens=getattr(u, "cached_content_token_count", 0) or 0,
+            seconds=time.perf_counter() - t0,
+            extra={"finish_reason": finish},
+        )
+
+
+# ---- response cache for evaluation runs -------------------------------------------------------------
+_VOLATILE = re.compile(r'boundary="[0-9a-f]{12}"|cg-canary-[0-9a-f]{16}')
+
+
+class CachedLLM:
+    """Disk cache of completions, so an interrupted or repeated evaluation never pays twice.
+
+    Per-request randomness that does not change the task (the spotlight boundary, the prompt canary)
+    is normalized out of the cache key; everything else must match exactly.
+    """
+
+    def __init__(self, llm: LLM, path: str) -> None:
+        import sqlite3
+
+        self.llm, self.name = llm, llm.name
+        self.conn = sqlite3.connect(path, check_same_thread=False)
+        self.conn.execute(
+            "CREATE TABLE IF NOT EXISTS completions (key TEXT PRIMARY KEY, model TEXT, text TEXT, "
+            "input_tokens INTEGER, output_tokens INTEGER, seconds REAL)"
+        )
+        self.hits = self.misses = 0
+
+    def _key(self, system: str, user: str, max_tokens: int) -> str:
+        import hashlib
+
+        norm = _VOLATILE.sub("<volatile>", f"{self.llm.name}\x00{system}\x00{user}\x00{max_tokens}")
+        return hashlib.sha256(norm.encode("utf-8")).hexdigest()
+
+    def complete(self, system: str, user: str, max_tokens: int = 4000) -> LLMResult:
+        key = self._key(system, user, max_tokens)
+        row = self.conn.execute(
+            "SELECT model, text, input_tokens, output_tokens, seconds FROM completions WHERE key = ?", (key,)
+        ).fetchone()
+        if row:
+            self.hits += 1
+            return LLMResult(row[1], row[0], row[2], row[3], 0, row[4], {"cached": True})
+        self.misses += 1
+        r = self.llm.complete(system, user, max_tokens)
+        self.conn.execute("INSERT OR REPLACE INTO completions VALUES (?, ?, ?, ?, ?, ?)",
+                          (key, r.model, r.text, r.input_tokens, r.output_tokens, r.seconds))
+        self.conn.commit()
+        return r
