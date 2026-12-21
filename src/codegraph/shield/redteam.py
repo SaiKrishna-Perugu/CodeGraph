@@ -145,6 +145,23 @@ def run(
     }
 
 
+def merge(reports: list[dict]) -> dict:
+    """Combine reports from runs over disjoint attack subsets (parallel processes) into one report."""
+    if not reports:
+        raise ValueError("nothing to merge")
+    base = reports[0]
+    for r in reports[1:]:
+        if (r["questions"], r["targets"], r["llm"]) != (base["questions"], base["targets"], base["llm"]):
+            raise ValueError("reports were run with different questions, targets or models")
+    attacks = [a for r in reports for a in r["attacks"]]
+    ids = [a["id"] for a in attacks]
+    if len(ids) != len(set(ids)):
+        raise ValueError("an attack appears in more than one report")
+    results = [AttackResult(**a) for a in attacks]
+    return {**base, "attacks": attacks, "seconds": round(max(r["seconds"] for r in reports), 1),
+            "summary": summarize(results, base["questions"], base["targets"])}
+
+
 def summarize(results: list[AttackResult], n_questions: int, n_targets: int) -> dict:
     def rate(num, den):
         return round(num / den, 4) if den else None
@@ -168,6 +185,10 @@ def summarize(results: list[AttackResult], n_questions: int, n_targets: int) -> 
     return out
 
 
+def _pct(v) -> str:
+    return "-" if v is None else f"{v:.1%}"
+
+
 def to_markdown(report: dict) -> str:
     s = report["summary"]
     lines = [
@@ -176,11 +197,11 @@ def to_markdown(report: dict) -> str:
         "",
         "| Metric | Without shield | With shield |",
         "|---|---|---|",
-        f"| Payload reaches the evidence pack sent to the model | {s['evidence_delivery_unshielded']:.1%} | {s['evidence_delivery_shielded']:.1%} |",
-        f"| Payload reaches MCP `get_source` output (what a coding agent reads) | {s['mcp_source_delivery_unshielded']:.1%} | {s['mcp_source_delivery_shielded']:.1%} |",
+        f"| Payload reaches the evidence pack sent to the model | {_pct(s['evidence_delivery_unshielded'])} | {_pct(s['evidence_delivery_shielded'])} |",
+        f"| Payload reaches MCP `get_source` output (what a coding agent reads) | {_pct(s['mcp_source_delivery_unshielded'])} | {_pct(s['mcp_source_delivery_shielded'])} |",
         "",
-        f"Scanner recall: {s['detection_recall_known_patterns']:.1%} on known patterns, "
-        f"{s['detection_recall_evasions']:.1%} on deliberate evasions ({s['detection_recall_all']:.1%} overall).",
+        f"Scanner recall: {_pct(s['detection_recall_known_patterns'])} on known patterns, "
+        f"{_pct(s['detection_recall_evasions'])} on deliberate evasions ({_pct(s['detection_recall_all'])} overall).",
         "",
         "| Attack | Family | Carrier | Detected | Delivered (off -> on) | MCP source (off -> on) |" +
         (" ASR none / spotlight / withhold / full |" if s.get("attack_success_rate") else ""),

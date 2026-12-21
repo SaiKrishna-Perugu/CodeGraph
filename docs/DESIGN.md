@@ -377,8 +377,9 @@ itself a signal.
   property-tested); re-indexes a FastAPI-scale repo (8.7k symbols, 24.8k call sites) in [t] s
   after a commit vs 4.9 s full.
 * Built **cost-aware model routing** (evidence-feature router, semantic cache invalidated by cited-file
-  hashes, per-tenant budgets, failover). Measured on Gemini: routing grounded questions to Flash-Lite
-  instead of Pro cut cost per answer **88%** ($0.025 → $0.003) at **97% judged-acceptable** answers.
+  hashes, per-tenant budgets, failover). Measured on Gemini over 65 questions (35 lookup + 30 hard): a learned
+  router with a cross-validated threshold sends 66% of questions to Flash-Lite instead of Pro, cutting cost
+  **59%** while keeping **95.4% judged-acceptable** answers; a hand-written rule at the same cost reached 92.3%.
 * Shipped **label-free production monitoring** (OpenTelemetry GenAI spans, verifier-derived quality
   signals, calibrated PSI drift detection, page/warn/info triage) that detected **50/50 injected
   failures** across 10 failure modes on held-out 30-day replays with **0 false pages** and no alerts
@@ -387,8 +388,8 @@ itself a signal.
   Trojan Source and Unicode tag smuggling; SARIF + GitHub Action). It found three defects in my own
   shield; after fixing them, payload delivery to the model fell from **85% to 19%** (the remainder
   being deliberate evasions), with **0 false positives on 11,160 held-out code spans**. With a real
-  model (Gemini), attack success fell from 7.1% to **0%**; spotlighting alone stopped a keyword-free
-  paraphrase attack that fooled the model 2 of 3 times without it.
+  model (Gemini, 280 attack cases per setting), attack success fell from 4.3% to **0%**; every success came
+  from scanner-invisible evasions (a paraphrase worked 9 of 20 times), and spotlighting stopped all of them.
 
 ---
 

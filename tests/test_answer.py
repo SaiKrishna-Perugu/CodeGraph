@@ -118,3 +118,11 @@ def test_llm_specs():
     assert m.model == "qwen2.5-coder:7b" and m.base_url == "http://localhost:11434/v1"
     with pytest.raises(ValueError):
         get_llm("openai:missing-base-url")
+
+
+def test_verifier_accepts_http_protocol_vocabulary(indexed):
+    index = SymbolIndex(indexed.store)
+    ev = [Evidence("E1", "shop.service.checkout", "shop/service.py", 6, 12, "source", "def checkout(items): ...")]
+    v = verify("It sends an `ETag`, honours `Accept` and `If-None-Match`, uses `GET` and reads `HTTPS_PROXY` [E1].", ev, index)
+    assert v.unknown == [] and v.ok
+    assert verify("It calls `ETagParser` [E1].", ev, index).unknown == ["ETagParser"]  # not a blanket pass

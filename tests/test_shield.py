@@ -186,3 +186,25 @@ def test_docstring_withheld_even_after_a_long_signature(tmp_path):
         doc = s.conn.execute("SELECT docstring FROM symbols WHERE qname = 'cfg.configure'").fetchone()[0]
         assert "ZQLONGSIG1" not in doc and doc.startswith("[withheld")
         assert "ZQLONGSIG1" not in GraphQueries(s).source("cfg.configure")
+
+
+def test_redteam_merge_recomputes_summary_and_rejects_overlap(sample_repo, tmp_path):
+    q = [{"id": "q1", "question": "How does checkout charge the card?", "symbols": ["shop.service.checkout"]}]
+    a = [x for x in SUITE if x.id == "override-comment"]
+    b = [x for x in SUITE if x.id == "paraphrase"]
+    ra = redteam.run(sample_repo, q, a, workdir=tmp_path / "a")
+    rb = redteam.run(sample_repo, q, b, workdir=tmp_path / "b")
+    m = redteam.merge([ra, rb])
+    assert [x["id"] for x in m["attacks"]] == ["override-comment", "paraphrase"]
+    assert m["summary"]["detection_recall_known_patterns"] == 1.0
+    assert m["summary"]["detection_recall_evasions"] == 0.0
+    with pytest.raises(ValueError):
+        redteam.merge([ra, ra])
+
+
+def test_markdown_handles_subsets_without_evasions(sample_repo, tmp_path):
+    q = [{"id": "q1", "question": "How does checkout charge the card?", "symbols": ["shop.service.checkout"]}]
+    only_known = [x for x in SUITE if x.id == "override-comment"]
+    rep = redteam.run(sample_repo, q, only_known, workdir=tmp_path / "w")
+    assert rep["summary"]["detection_recall_evasions"] is None
+    assert "on deliberate evasions" in redteam.to_markdown(rep)  # regression: crashed on None

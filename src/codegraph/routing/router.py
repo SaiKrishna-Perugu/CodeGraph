@@ -82,19 +82,26 @@ class RouteDecision:
 
 
 class RuleRouter:
-    """Baseline: frontier for reasoning-style questions or wide/large evidence, otherwise local."""
+    """Baseline: frontier only for reasoning-style questions, otherwise local.
 
-    def __init__(self, max_files: int = 4, max_tokens: int = 5000) -> None:
+    v1 also escalated when evidence spanned more than 4 files or 5,000 tokens. Measured on 35 labelled
+    httpx questions (Gemini Flash-Lite vs Pro), that sent 97% of questions to the expensive tier while the
+    cheap tier was judged sufficient on 97% of them: graph expansion routinely gathers evidence from many
+    files, so evidence breadth says little about difficulty. Those triggers are now off by default;
+    pass `max_files` / `max_tokens` to restore them.
+    """
+
+    def __init__(self, max_files: int | None = None, max_tokens: int | None = None) -> None:
         self.max_files, self.max_tokens = max_files, max_tokens
 
     def decide(self, f: RouteFeatures) -> RouteDecision:
         if f.reasoning_words:
             return RouteDecision("frontier", None, "reasoning-style question")
-        if f.n_files > self.max_files:
+        if self.max_files is not None and f.n_files > self.max_files:
             return RouteDecision("frontier", None, f"evidence spans {int(f.n_files)} files")
-        if f.evidence_tokens > self.max_tokens:
+        if self.max_tokens is not None and f.evidence_tokens > self.max_tokens:
             return RouteDecision("frontier", None, f"{int(f.evidence_tokens)} evidence tokens")
-        return RouteDecision("local", None, "narrow lookup-style question")
+        return RouteDecision("local", None, "lookup-style question")
 
 
 class LogisticRouter:

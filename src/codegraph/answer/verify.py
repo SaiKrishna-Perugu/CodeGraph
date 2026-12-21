@@ -24,6 +24,23 @@ _IDENT = re.compile(r"^[A-Za-z_][\w]*(?:\.[A-Za-z_]\w*)*$")
 _CITE_GROUP = re.compile(r"\[((?:E\d+)(?:\s*[,;]\s*E\d+)*)\]")
 _SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z`(\[])")
 _TRIVIAL = frozenset(dir(builtins)) | frozenset(keyword.kwlist) | {"self", "cls", "args", "kwargs"}
+# Protocol vocabulary that answers legitimately put in backticks but that no repository defines as a
+# symbol. Measured: the only two verifier flags across 1,550 identifiers (Gemini run) were `ETag` and
+# `Accept`. Matched case-insensitively for headers, exactly for methods and environment variables.
+_HTTP_HEADERS = frozenset(h.lower() for h in (
+    "Accept", "Accept-Charset", "Accept-Encoding", "Accept-Language", "Accept-Ranges", "Age", "Allow",
+    "Authorization", "Cache-Control", "Connection", "Content-Disposition", "Content-Encoding",
+    "Content-Language", "Content-Length", "Content-Location", "Content-Range", "Content-Type", "Cookie",
+    "Date", "ETag", "Expect", "Expires", "Forwarded", "From", "Host", "If-Match", "If-Modified-Since",
+    "If-None-Match", "If-Range", "If-Unmodified-Since", "Keep-Alive", "Last-Modified", "Link", "Location",
+    "Origin", "Pragma", "Proxy-Authenticate", "Proxy-Authorization", "Range", "Referer", "Retry-After",
+    "Server", "Set-Cookie", "TE", "Trailer", "Transfer-Encoding", "Upgrade", "User-Agent", "Vary", "Via",
+    "Warning", "WWW-Authenticate",
+))
+_PROTOCOL_EXACT = frozenset({
+    "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRACE", "CONNECT",
+    "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR",
+})
 
 
 class SymbolIndex:
@@ -46,6 +63,8 @@ class SymbolIndex:
 
     def known(self, ident: str) -> bool:
         if ident in self.suffixes or ident in self.external or ident in _TRIVIAL:
+            return True
+        if ident in _PROTOCOL_EXACT or ident.lower() in _HTTP_HEADERS:
             return True
         head, _, rest = ident.partition(".")
         # `json.dumps`, `ssl.SSLContext`: rooted in an imported module the repo uses

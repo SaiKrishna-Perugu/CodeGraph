@@ -91,7 +91,9 @@ def test_feature_extraction_and_rule_router():
     r = RuleRouter()
     assert r.decide(f).tier == "frontier"
     assert r.decide(extract_features("Where is the netrc file read?", ev(1))).tier == "local"
-    assert r.decide(extract_features("Where is the netrc file read?", ev(6))).tier == "frontier"
+    # v2: evidence breadth alone no longer escalates (measured: graph expansion spans many files routinely)
+    assert r.decide(extract_features("Where is the netrc file read?", ev(6))).tier == "local"
+    assert RuleRouter(max_files=4).decide(extract_features("Where is the netrc file read?", ev(6))).tier == "frontier"
 
 
 def test_logistic_router_learns_save_load(tmp_path):
@@ -224,3 +226,20 @@ def test_label_generation_and_training_end_to_end(indexed, tmp_path):
     report = train(out, tmp_path / "router.json", local_cost=0.05, frontier_cost=1.0)
     assert report["examples"] == 24 and report["chosen"]["quality"] >= 0.95
     assert LogisticRouter.load(tmp_path / "router.json").threshold == report["chosen"]["threshold"]
+
+
+def test_cross_validated_threshold_uses_every_example(tmp_path):
+    import json
+
+    from codegraph.routing.labeling import train
+
+    rows = []
+    for i in range(40):
+        hard = i % 3 == 0
+        f = RouteFeatures(30 if hard else 8, 0, 4, 4, 4, 2400, 0)
+        rows.append({"features": f.__dict__, "local_ok": not hard})
+    path = tmp_path / "labels.jsonl"
+    path.write_text("\n".join(json.dumps(r) for r in rows))
+    rep = train(path, tmp_path / "r.json", local_cost=0.1, frontier_cost=1.0, cv=5)
+    assert rep["held_out"] == 40 and rep["evaluation"].startswith("5-fold")
+    assert rep["chosen"]["quality"] >= 0.95 and rep["chosen"]["cost"] < 1.0  # separable: routes the easy ones cheap

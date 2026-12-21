@@ -59,17 +59,35 @@ def generate_labels(
     return n
 
 
-def train(labels_path: Path, out: Path, local_cost: float, frontier_cost: float, min_quality: float = 0.95) -> dict:
+def train(labels_path: Path, out: Path, local_cost: float, frontier_cost: float, min_quality: float = 0.95,
+          cv: int = 0) -> dict:
+    """Fit the router and choose its threshold on predictions for data the weights did not see.
+
+    cv=0: one split (every 4th example held out). cv=k: k-fold cross-validation; the threshold is chosen
+    on the out-of-fold predictions for *every* example, which is far less noisy with few labels.
+    The final weights are then refit on all examples.
+    """
     rows = [json.loads(line) for line in labels_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     if len(rows) < 20:
         raise ValueError(f"need at least 20 labelled questions, got {len(rows)}")
     X = np.stack([RouteFeatures(**r["features"]).vector() for r in rows])
     y = np.array([1.0 if r["local_ok"] else 0.0 for r in rows])
-    # Hold out every 4th example to pick the threshold on data the weights did not see.
-    test = np.arange(len(rows)) % 4 == 0
-    router = LogisticRouter.fit(X[~test], y[~test])
-    p = np.array([router.p_local_ok(RouteFeatures(**rows[i]["features"])) for i in np.where(test)[0]])
-    points = pareto(p, y[test], local_cost, frontier_cost)
+    if cv >= 2:
+        folds = np.arange(len(rows)) % cv
+        p = np.zeros(len(rows))
+        for k in range(cv):
+            fold_router = LogisticRouter.fit(X[folds != k], y[folds != k])
+            for i in np.where(folds == k)[0]:
+                p[i] = fold_router.p_local_ok(RouteFeatures(**rows[i]["features"]))
+        y_eval, test = y, np.ones(len(rows), bool)
+        router = LogisticRouter.fit(X, y)
+    else:
+        # Hold out every 4th example to pick the threshold on data the weights did not see.
+        test = np.arange(len(rows)) % 4 == 0
+        router = LogisticRouter.fit(X[~test], y[~test])
+        p = np.array([router.p_local_ok(RouteFeatures(**rows[i]["features"])) for i in np.where(test)[0]])
+        y_eval = y[test]
+    points = pareto(p, y_eval, local_cost, frontier_cost)
     best = choose_threshold(points, min_quality)
     router.threshold = best.threshold
     router.save(out)
@@ -77,6 +95,7 @@ def train(labels_path: Path, out: Path, local_cost: float, frontier_cost: float,
         "examples": len(rows),
         "local_ok_rate": round(float(y.mean()), 3),
         "held_out": int(test.sum()),
+        "evaluation": f"{cv}-fold cross-validation (out-of-fold predictions)" if cv >= 2 else "single 1-in-4 hold-out",
         "chosen": asdict(best),
         "weights": dict(zip(RouteFeatures.names(), np.round(router.w, 3).tolist())),
         "pareto": [asdict(pt) for pt in points],

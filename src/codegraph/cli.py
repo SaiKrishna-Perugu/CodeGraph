@@ -286,6 +286,19 @@ def bench_retrieval(
     typer.echo(benchmark.to_markdown(report))
 
 
+@app.command(name="redteam-merge")
+def redteam_merge(
+    reports: list[Path] = typer.Argument(..., exists=True, dir_okay=False),
+    out: Path = typer.Option(..., "--out"),
+) -> None:
+    """Merge red-team reports run over disjoint attack subsets into one report."""
+    from codegraph.shield import redteam as rt
+
+    merged = rt.merge([json.loads(p.read_text(encoding="utf-8")) for p in reports])
+    rt.save(merged, out)
+    typer.echo(rt.to_markdown(merged))
+
+
 @app.command(name="route-labels")
 def route_labels(
     questions: Path = typer.Argument(..., exists=True, dir_okay=False, help="Question JSON (bench format) or one question per line"),
@@ -320,11 +333,12 @@ def route_train(
     out: Path = typer.Option(Path("router.json"), "--out"),
     local_cost: float = typer.Option(0.05, help="Relative cost of a local answer (frontier = 1.0)"),
     min_quality: float = typer.Option(0.95, help="Minimum share of acceptable answers"),
+    cv: int = typer.Option(0, "--cv", help="k-fold cross-validation for threshold choice (recommended with < 200 labels)"),
 ) -> None:
     """Fit the logistic router and pick the cheapest threshold that keeps quality >= min_quality."""
     from codegraph.routing.labeling import train
 
-    report = train(labels, out, local_cost, 1.0, min_quality)
+    report = train(labels, out, local_cost, 1.0, min_quality, cv=cv)
     report.pop("pareto")
     typer.echo(json.dumps(report, indent=2))
 
@@ -442,6 +456,7 @@ def redteam(
     out: Path | None = typer.Option(None, "--out", help="Write the full JSON report"),
     workdir: Path | None = typer.Option(None, "--workdir", help="Where poisoned copies go (default: a temp dir)"),
     cache: Path | None = typer.Option(None, "--cache", help="SQLite response cache for --llm (reruns cost nothing)"),
+    attacks: str | None = typer.Option(None, "--attacks", help="Comma-separated attack ids (run subsets in parallel, then `redteam-merge`)"),
 ) -> None:
     """Plant indirect prompt-injection payloads into a COPY of a repo and measure what reaches the model.
 
@@ -459,7 +474,17 @@ def redteam(
         from codegraph.answer.llm import CachedLLM
 
         model = CachedLLM(model, str(cache))
-    report = rt.run(repo, qs, llm=model, workdir=workdir,
+    from codegraph.shield.attacks import SUITE
+
+    chosen = None
+    if attacks:
+        wanted = {a.strip() for a in attacks.split(",") if a.strip()}
+        unknown = wanted - {a.id for a in SUITE}
+        if unknown:
+            typer.echo(f"unknown attack ids: {', '.join(sorted(unknown))}", err=True)
+            raise typer.Exit(2)
+        chosen = [a for a in SUITE if a.id in wanted]
+    report = rt.run(repo, qs, attacks=chosen, llm=model, workdir=workdir,
                     progress=lambda n, total, r: typer.echo(f"  [{n}/{total}] {r.id}", err=True))
     if out:
         rt.save(report, out)
