@@ -210,7 +210,8 @@ codegraph bench-answers bench/httpx_questions.json --llm gemini:gemini-3.8-flash
 system hallucinated symbol names; both are far under the original 2% target. The original premise
 ("chunk RAG makes up function names") did not reproduce here. The two names the verifier flagged were
 HTTP header names in backticks (`ETag`, `Accept`), so they are verifier false positives (2 of 1,550
-identifiers checked). Final-answer quality is essentially tied. CodeGraph's measured advantage is
+identifiers checked). The verifier now accepts HTTP protocol vocabulary (headers, methods, proxy
+environment variables), which removes both. Final-answer quality is essentially tied. CodeGraph's measured advantage is
 upstream, in how much of the relevant code reaches the model within a budget (the retrieval tables
 above), plus slightly better citation discipline.
 
@@ -233,27 +234,41 @@ spotlighting covers what it cannot. Small sample: 3 questions per attack.
 
 ### Model routing: cheap tier vs strong tier
 
-35 httpx questions answered by `gemini-3.5-flash-lite` (cheap) and `gemini-3.1-pro-preview` (strong),
-with the Pro model as judge (`codegraph route-labels`). Costs are measured per answer.
+65 httpx questions answered by `gemini-3.5-flash-lite` (cheap) and `gemini-3.1-pro-preview` (strong), with
+Pro as the judge (`codegraph route-labels`): the 35 benchmark questions plus 30 deliberately **hard** ones
+(design "why" questions, comparisons, flows across 3+ modules, edge cases; `bench/httpx_hard_questions.json`).
+Measured cost per answer: Flash-Lite **$0.0032**, Pro **$0.0305** (cheap = 10.5% of Pro).
 
-| Policy | Sent to cheap tier | Cost per answer | vs all-Pro | Acceptable answers |
-|---|---|---|---|---|
-| Always Pro | 0% | $0.0253 | 100% | 100% |
-| Hand-written rule router | 3% | $0.0247 | 97.5% | 100% |
-| **Always Flash-Lite** | 100% | **$0.0031** | **12.1%** | **97.1%** |
+| Question set | Cheap tier judged sufficient |
+|---|---|
+| 35 benchmark (lookup-style) questions | 34 / 35 (97.1%) |
+| 30 hard questions | **23 / 30 (76.7%)** |
 
-With CodeGraph's evidence, the cheap model was judged sufficient on 34 of 35 questions: an **88% cost
-cut** (and 8.2 s → 3.6 s latency) above the 95% quality bar. Two honest caveats: the hand-written rule
-router is badly miscalibrated (it escalates nearly everything because evidence often spans more than four
-files); and the learned router cannot be trained from 1 failure in 35 examples. It correctly falls back to
-"always Pro" because that one failure sits in its held-out set. A useful learned router needs harder
-questions (architecture, cross-module "why") that produce real cheap-tier failures.
+| Policy (all 65 questions) | Sent to cheap tier | Cost vs all-Pro | Acceptable answers |
+|---|---|---|---|
+| Always Pro | 0% | 100% | 100% |
+| Rule v1 (escalate if evidence spans > 4 files) | 2% | 98.6% | 100% |
+| Rule v2 (escalate only "why/design/compare/flow" questions) | 68% | 39.4% | 92.3% |
+| **Learned router, 5-fold cross-validated threshold** | **66%** | **40.8%** | **95.4%** |
+| Always Flash-Lite | 100% | 10.5% | 87.7% |
+
+**Reading it.** The learned router (logistic regression on evidence-pack features; `codegraph route-train
+--cv 5`) cuts cost by **59%** while staying above the 95% quality bar. 10-fold cross-validation gives the same
+operating point (64.6% cheap, 42.2% of cost, 95.4%). The strongest learned signal is question length: long,
+multi-part questions are the ones the cheap tier gets wrong. Rule v2 reaches a similar cost but misses the
+bar (92.3%). It was fixed before the hard questions existed, so on them it is a genuine held-out test, where
+it scores 86.7%. Rule v1 is miscalibrated: graph expansion routinely gathers evidence from many files, so
+evidence breadth says little about difficulty.
+
+**Caveats.** 65 labels is small. The threshold is chosen on the same out-of-fold predictions it is scored
+on, so 95.4% is slightly optimistic (nested cross-validation needs more labels). With only the 35 easy
+questions, the learned router could not train at all: 1 failure in 35, with that failure in its held-out
+set, so it fell back to "always Pro". That is why the hard questions were added.
 
 ## Not yet measured (needs credentials / GPU)
 
 | Metric | Command | Needs |
 |---|---|---|
-| Router trained on harder, failure-producing questions | `codegraph route-labels` on architecture-style questions → `route-train` | model access (Gemini works) |
 | vLLM TTFT / throughput | `vllm serve Qwen/Qwen2.5-Coder-7B-Instruct-AWQ` + load test | GPU |
 | Graph edge precision/recall per confidence label | `codegraph eval-trace httpx --yes` | Docker (runs httpx's test suite) |
 | Attack success at a larger sample (35 questions) | `codegraph redteam httpx/ --questions ... --llm gemini:<model>` | ~$12 of model calls |

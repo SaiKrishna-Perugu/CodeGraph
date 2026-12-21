@@ -333,11 +333,12 @@ def route_train(
     out: Path = typer.Option(Path("router.json"), "--out"),
     local_cost: float = typer.Option(0.05, help="Relative cost of a local answer (frontier = 1.0)"),
     min_quality: float = typer.Option(0.95, help="Minimum share of acceptable answers"),
+    cv: int = typer.Option(0, "--cv", help="k-fold cross-validation for threshold choice (recommended with < 200 labels)"),
 ) -> None:
     """Fit the logistic router and pick the cheapest threshold that keeps quality >= min_quality."""
     from codegraph.routing.labeling import train
 
-    report = train(labels, out, local_cost, 1.0, min_quality)
+    report = train(labels, out, local_cost, 1.0, min_quality, cv=cv)
     report.pop("pareto")
     typer.echo(json.dumps(report, indent=2))
 

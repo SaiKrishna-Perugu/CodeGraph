@@ -226,3 +226,20 @@ def test_label_generation_and_training_end_to_end(indexed, tmp_path):
     report = train(out, tmp_path / "router.json", local_cost=0.05, frontier_cost=1.0)
     assert report["examples"] == 24 and report["chosen"]["quality"] >= 0.95
     assert LogisticRouter.load(tmp_path / "router.json").threshold == report["chosen"]["threshold"]
+
+
+def test_cross_validated_threshold_uses_every_example(tmp_path):
+    import json
+
+    from codegraph.routing.labeling import train
+
+    rows = []
+    for i in range(40):
+        hard = i % 3 == 0
+        f = RouteFeatures(30 if hard else 8, 0, 4, 4, 4, 2400, 0)
+        rows.append({"features": f.__dict__, "local_ok": not hard})
+    path = tmp_path / "labels.jsonl"
+    path.write_text("\n".join(json.dumps(r) for r in rows))
+    rep = train(path, tmp_path / "r.json", local_cost=0.1, frontier_cost=1.0, cv=5)
+    assert rep["held_out"] == 40 and rep["evaluation"].startswith("5-fold")
+    assert rep["chosen"]["quality"] >= 0.95 and rep["chosen"]["cost"] < 1.0  # separable: routes the easy ones cheap

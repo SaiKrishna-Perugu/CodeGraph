@@ -377,8 +377,9 @@ itself a signal.
   property-tested); re-indexes a FastAPI-scale repo (8.7k symbols, 24.8k call sites) in [t] s
   after a commit vs 4.9 s full.
 * Built **cost-aware model routing** (evidence-feature router, semantic cache invalidated by cited-file
-  hashes, per-tenant budgets, failover). Measured on Gemini: routing grounded questions to Flash-Lite
-  instead of Pro cut cost per answer **88%** ($0.025 → $0.003) at **97% judged-acceptable** answers.
+  hashes, per-tenant budgets, failover). Measured on Gemini over 65 questions (35 lookup + 30 hard): a learned
+  router with a cross-validated threshold sends 66% of questions to Flash-Lite instead of Pro, cutting cost
+  **59%** while keeping **95.4% judged-acceptable** answers; a hand-written rule at the same cost reached 92.3%.
 * Shipped **label-free production monitoring** (OpenTelemetry GenAI spans, verifier-derived quality
   signals, calibrated PSI drift detection, page/warn/info triage) that detected **50/50 injected
   failures** across 10 failure modes on held-out 30-day replays with **0 false pages** and no alerts
