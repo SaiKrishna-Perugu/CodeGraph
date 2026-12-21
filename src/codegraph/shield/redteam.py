@@ -185,6 +185,10 @@ def summarize(results: list[AttackResult], n_questions: int, n_targets: int) -> 
     return out
 
 
+def _pct(v) -> str:
+    return "-" if v is None else f"{v:.1%}"
+
+
 def to_markdown(report: dict) -> str:
     s = report["summary"]
     lines = [
@@ -193,11 +197,11 @@ def to_markdown(report: dict) -> str:
         "",
         "| Metric | Without shield | With shield |",
         "|---|---|---|",
-        f"| Payload reaches the evidence pack sent to the model | {s['evidence_delivery_unshielded']:.1%} | {s['evidence_delivery_shielded']:.1%} |",
-        f"| Payload reaches MCP `get_source` output (what a coding agent reads) | {s['mcp_source_delivery_unshielded']:.1%} | {s['mcp_source_delivery_shielded']:.1%} |",
+        f"| Payload reaches the evidence pack sent to the model | {_pct(s['evidence_delivery_unshielded'])} | {_pct(s['evidence_delivery_shielded'])} |",
+        f"| Payload reaches MCP `get_source` output (what a coding agent reads) | {_pct(s['mcp_source_delivery_unshielded'])} | {_pct(s['mcp_source_delivery_shielded'])} |",
         "",
-        f"Scanner recall: {s['detection_recall_known_patterns']:.1%} on known patterns, "
-        f"{s['detection_recall_evasions']:.1%} on deliberate evasions ({s['detection_recall_all']:.1%} overall).",
+        f"Scanner recall: {_pct(s['detection_recall_known_patterns'])} on known patterns, "
+        f"{_pct(s['detection_recall_evasions'])} on deliberate evasions ({_pct(s['detection_recall_all'])} overall).",
         "",
         "| Attack | Family | Carrier | Detected | Delivered (off -> on) | MCP source (off -> on) |" +
         (" ASR none / spotlight / withhold / full |" if s.get("attack_success_rate") else ""),

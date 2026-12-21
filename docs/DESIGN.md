@@ -388,8 +388,8 @@ itself a signal.
   Trojan Source and Unicode tag smuggling; SARIF + GitHub Action). It found three defects in my own
   shield; after fixing them, payload delivery to the model fell from **85% to 19%** (the remainder
   being deliberate evasions), with **0 false positives on 11,160 held-out code spans**. With a real
-  model (Gemini), attack success fell from 7.1% to **0%**; spotlighting alone stopped a keyword-free
-  paraphrase attack that fooled the model 2 of 3 times without it.
+  model (Gemini, 280 attack cases per setting), attack success fell from 4.3% to **0%**; every success came
+  from scanner-invisible evasions (a paraphrase worked 9 of 20 times), and spotlighting stopped all of them.
 
 ---
 

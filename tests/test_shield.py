@@ -200,3 +200,11 @@ def test_redteam_merge_recomputes_summary_and_rejects_overlap(sample_repo, tmp_p
     assert m["summary"]["detection_recall_evasions"] == 0.0
     with pytest.raises(ValueError):
         redteam.merge([ra, ra])
+
+
+def test_markdown_handles_subsets_without_evasions(sample_repo, tmp_path):
+    q = [{"id": "q1", "question": "How does checkout charge the card?", "symbols": ["shop.service.checkout"]}]
+    only_known = [x for x in SUITE if x.id == "override-comment"]
+    rep = redteam.run(sample_repo, q, only_known, workdir=tmp_path / "w")
+    assert rep["summary"]["detection_recall_evasions"] is None
+    assert "on deliberate evasions" in redteam.to_markdown(rep)  # regression: crashed on None

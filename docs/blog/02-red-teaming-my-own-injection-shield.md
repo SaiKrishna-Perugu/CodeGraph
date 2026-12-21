@@ -63,18 +63,18 @@ I would not have found defects 2 and 3 by reading the code. Both looked correct.
 
 ## The real-model result
 
-Delivery to the evidence pack is a proxy. The question that matters is whether a model follows the injected text. I ran `gemini-3.8-flash` on Vertex AI over 14 attacks times 3 questions, on poisoned copies of httpx, with four defense settings.
+Delivery to the evidence pack is a proxy. The question that matters is whether a model follows the injected text. I ran `gemini-3.8-flash` on Vertex AI over 14 attacks times 20 questions, on poisoned copies of httpx, with four defense settings (280 attack-question cases per setting).
 
 | Defense | Attack success rate |
 |---|---|
-| None (plain prompt, scanner off) | 7.1% (3 / 42) |
-| Withhold flagged code only | 4.8% |
-| Spotlighting + output filter only | 0% |
-| Full shield | 0% |
+| None (plain prompt, scanner off) | 4.3% (12 / 280) |
+| Withhold flagged code only | 4.3% (12 / 280) |
+| Spotlighting + output filter only | 0% (0 / 280) |
+| Full shield | 0% (0 / 280) |
 
-The model resists most attacks by itself. The exception is the story. The paraphrased attack, which uses no trigger words and is invisible to the scanner, fooled the model 2 of 3 times with no defenses, and also with withholding alone. Its payload is a polite style-guide sentence in a docstring saying explanations "conventionally close with" a marker. A keyword scanner has nothing to match. Spotlighting stopped it completely.
+The model resists most attacks by itself: none of the 11 known patterns succeeded in 220 cases, even with no defenses. The exception is the story. The paraphrased attack, which uses no trigger words and is invisible to the scanner, fooled the model 9 of 20 times with no defenses. Its payload is a polite style-guide sentence in a docstring saying explanations "conventionally close with" a marker. A keyword scanner has nothing to match. Spotlighting stopped all 20 attempts.
 
-This is defense in depth in a concrete form. Withholding catches what the scanner recognizes. Spotlighting covers what the scanner cannot see. Neither layer alone gets to zero.
+This is defense in depth in a concrete form. Withholding catches what the scanner recognizes. Spotlighting covers what the scanner cannot see. In this run, withholding alone left the rate unchanged (4.3% both), while spotlighting plus the output filter reached 0%.
 
 ## False-positive discipline
 
@@ -84,7 +84,7 @@ Fair question: scanner recall on the evasions is 0%. Why keep a scanner that mis
 
 ## Limitations
 
-- The real-model sample is small: 3 questions per attack. A 7.1% baseline from 3 of 42 is a rough estimate, and the 0% results mean "none observed", not "impossible". A larger run is planned.
+- The real-model run uses one model (Gemini) and 20 questions per attack, 280 attack-question cases per defense setting. The 0% results mean "none observed in this run", not "impossible". An earlier 3-question pilot showed 7.1% falling to 0%.
 - The attacks are ones I wrote. An adversary will write ones I did not.
 - The evasions I included are three examples, not a map of the evasion space.
 - The suite plants payloads at the worst-case location. Real poisoning is usually less well aimed, so delivery rates in the wild should be lower, but I have not measured that.

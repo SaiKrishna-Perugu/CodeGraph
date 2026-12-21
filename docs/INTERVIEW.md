@@ -14,10 +14,11 @@ can call it. On httpx at a 2k-token budget, it put 0.89 of the reference symbols
 model, against 0.63 for chunk RAG with the same embedding model. The gap held on Starlette, a
 held-out repo (0.939 vs 0.778). Answers from gemini-3.8-flash on Vertex AI named zero non-existent
 symbols across 65 questions, so my original hallucination premise did not reproduce. I also built a
-routing layer that cut cost per answer by 88% with 97% of answers judged acceptable, a label-free
-drift monitor that caught 50 of 50 simulated failures with zero false pages, and a prompt-injection
-shield. Its red team found three defects in my own scanner. All model spend for the measurements was
-$3.17.
+learned model router that cut cost per answer by 59% with 95.4% of answers judged acceptable, a
+label-free drift monitor that caught 50 of 50 simulated failures with zero false pages, and a
+prompt-injection shield. Its red team found three defects in my own scanner. With a real model,
+attack success fell from 4.3% to 0% over 280 attack-question cases. All model spend for the
+measurements was $10.85.
 
 ---
 
@@ -54,12 +55,13 @@ traversal do the structural work, and the LLM only explains a verified subgraph.
 - Held-out Starlette, 2k tokens, hybrid: 0.939 vs 0.778.
 - 65 questions, same model, prompt and budget: 0 of 65 answers named a non-existent symbol for either
   system.
-- Routing: always-Flash-Lite cost $0.0031 per answer against $0.0253 for always-Pro, with 97.1%
-  judged acceptable.
+- Routing on 65 questions: the learned router sent 66% to Flash-Lite at 40.8% of the all-Pro cost
+  (a 59% cut), with 95.4% judged acceptable. Always-Flash-Lite cost $0.0032 per answer against
+  $0.0305 for always-Pro, but only 87.7% were judged acceptable.
 - Monitoring: 50 of 50 held-out injected failures detected, zero false pages, and 11.8 µs p50
   overhead on the request path.
-- Red team: payload delivery to the model fell from 85.1% (no shield) to 18.6%. With Gemini, attack
-  success fell from 7.1% to 0%.
+- Red team: payload delivery to the model fell from 85.1% (no shield) to 18.6%. With Gemini over 20
+  questions per attack, attack success fell from 4.3% to 0%.
 
 ### What surprised me
 
@@ -69,19 +71,19 @@ traversal do the structural work, and the LLM only explains a verified subgraph.
   ×0.35 down-weight on test files, unless the query mentions tests, moved BM25 card hit@5 from 0.514
   to 0.800.
 - **Textbook PSI is noisy.** On clean traffic it raised 4.6 spurious alerts per 30 days.
-- **A keyword-free paraphrase fooled the model** 2 of 3 times with no defense and with withholding
-  alone. Spotlighting stopped it.
-- **The learned router could not train** from 1 failure in 35 examples.
+- **A keyword-free paraphrase fooled the model** 9 of 20 times with no defense. Spotlighting stopped
+  all 20.
+- **The learned router could not train** on the first 35 questions, which had 1 failure in 35.
+  Adding 30 hard questions gave it real failures to learn from.
 
 ### What I'd do next
 
 - Run `codegraph eval-trace` in Docker to measure graph precision and recall per confidence label.
   The current 74.8% and 45.8% figures are coverage, not precision.
-- Write harder questions (architecture, cross-module "why") so the cheap tier actually fails
-  sometimes, then train the router on those labels.
+- Add more routing labels. 65 is small, and the 95.4% threshold is chosen on the same out-of-fold
+  predictions it is scored on, so nested cross-validation would give an unbiased number.
 - Run vLLM on a GPU to measure time to first token and throughput.
-- Widen the red-team sample from 3 questions per attack. RESULTS estimates about $12 of model calls
-  for 35 questions.
+- Run the red team on a second model. The 20-question run used Gemini only.
 
 ---
 
@@ -157,7 +159,7 @@ with gemini-3.8-flash and the same strict, citation-requiring prompt. My premise
 invents function names, and that did not reproduce. The lesson is that a current model with a strict
 prompt is already disciplined on this task, so invented names are not the main failure here. The
 verifier flagged one identifier in each system (0.13% each, 2 of 1,550 checked overall). Both were
-backticked HTTP header names, ETag and Accept, so they are false positives. My measured advantage is
+backticked HTTP header names, ETag and Accept, so they are false positives, and the verifier now accepts HTTP header names. My measured advantage is
 upstream: more of the relevant code reaches the model. Citation discipline is slightly better too.
 Uncited sentences were 3.4% for chunk RAG and 0.0% for CodeGraph on httpx, and 5.6% vs 4.0% on
 Starlette. I would not claim fewer hallucinations, and I reported the correction rather than keeping
@@ -192,16 +194,20 @@ which I always say.
 
 ### 9. Walk me through the routing results.
 
-I routed 35 httpx questions between gemini-3.5-flash-lite (cheap) and gemini-3.1-pro-preview (strong),
-with Pro as judge. Always-Pro cost $0.0253 per answer. Always-Flash-Lite cost $0.0031, or 12.1% of
-Pro. That is an 88% cut, with 97.1% of answers judged acceptable and latency down from 8.2 s to 3.6 s.
-The cheap model was sufficient on 34 of 35 questions, above my 95% quality bar. Two things did not
-work. First, the hand-written rule router is miscalibrated. It sent only 3% to the cheap tier, costing
-$0.0247 against $0.0253, because evidence often spans more than four files, so it escalates almost
-everything. Second, the learned router could not train. It had one failure in 35 examples. It falls
-back to always-Pro because that failure sits in its held-out set. A useful router needs harder
-questions, such as architecture and cross-module "why", that produce real cheap-tier failures. That is
-my next experiment.
+I routed 65 httpx questions between gemini-3.5-flash-lite (cheap) and gemini-3.1-pro-preview (strong),
+with Pro as judge: 35 benchmark questions and 30 hard ones (design "why" questions, comparisons, flows
+across 3+ modules, edge cases). The cheap model was sufficient on 34 of 35 lookup questions but only
+23 of 30 hard ones. Always-Pro cost $0.0305 per answer. Always-Flash-Lite cost $0.0032, or 10.5% of
+Pro, but only 87.7% of its answers were judged acceptable, below my 95% quality bar. The learned
+router (logistic regression on evidence-pack features, threshold picked by 5-fold cross-validation)
+sent 66% to the cheap tier, cost 40.8% of all-Pro (a 59% cut), and reached 95.4% acceptable. The
+caveat is that 65 labels is small, and the threshold is scored on the same predictions it was chosen
+on, so 95.4% is slightly optimistic. The hand-written rules were weaker. Rule v1 (escalate when
+evidence spans more than four files) cost 98.6% of all-Pro, because graph expansion gathers evidence
+from many files. Rule v2 (escalate only why/design/compare/flow questions) sent 68% to the cheap tier
+at 39.4% of cost, but was 92.3% acceptable, and 86.7% on the hard set it never saw. The first 35
+questions alone were not enough: the learned router could not train on them (1 failure in 35), which
+is why I added the 30 hard questions.
 
 ### 10. Why is a codebase a prompt-injection vector, and what broke in your shield?
 
@@ -223,14 +229,14 @@ with no shield, to 50.8% with v1, to 18.6% with v2.
 A keyword scanner only catches what it recognizes. On known patterns, v2 has 100% recall. On my
 deliberate evasions (a paraphrase, a payload split across two comments, and Spanish) it has 0%. I
 don't tune that away, because a scanner that catches paraphrase would start flagging normal English.
-The paraphrased attack has no trigger words. It fooled Gemini 2 of 3 times with no defense, and also
-with withholding alone. Spotlighting stopped it completely. Spotlighting wraps evidence in delimiters
+The paraphrased attack has no trigger words. It fooled Gemini 9 of 20 times with no defense.
+Spotlighting stopped all 20. Spotlighting wraps evidence in delimiters
 with a per-request random boundary and tells the model in the system prompt that the content is data,
 not instructions. The output filter strips external images and links and watches for a system-prompt
 canary. The layers are complementary: withholding catches what the scanner recognizes, and
-spotlighting covers what it cannot. Overall attack success was 7.1% with no defense (3 of 42), 4.8%
-with withholding, and 0% with spotlighting plus the output filter, and 0% with the full shield. The
-sample is three questions per attack, so I present it as directional.
+spotlighting covers what it cannot. Across 20 questions per attack, attack success was 4.3% with no defense (12 of 280), 4.3% with
+withholding, and 0% with spotlighting plus the output filter, and 0% with the full shield. An earlier
+3-question pilot showed 7.1% falling to 0%.
 
 ### 12. Why SQLite and not Neo4j?
 
@@ -249,8 +255,8 @@ for the same reason.
 Three things. First, I would run the graph precision check, `eval-trace`, before building retrieval,
 routing, monitoring and the shield on top of the graph. Those layers rest on a graph whose precision I
 have not measured yet, and my Phase 1 numbers are coverage. Second, I would write the harder
-benchmark earlier. My 35 httpx questions produced only one cheap-tier failure, which is why the
-learned router could not train. Architecture and cross-module questions would have given it real
+benchmark earlier. My first 35 httpx questions produced only one cheap-tier failure, so the learned
+router could not train on them. I added 30 hard questions afterwards. Architecture and cross-module questions would have given it real
 signal, and would have exposed the rule router's miscalibration sooner. Third, I would turn each
 headline into a measured question on day one. The hallucination premise was wrong, and I had to
 correct the framing after the numbers came in.
@@ -262,8 +268,8 @@ The biggest limitation is that graph correctness is not measured yet. I have cov
 confidence label, because `eval-trace` needs Docker to execute the repo's tests safely. Any claim that
 depends on exact call edges stands on weaker ground than the retrieval numbers. The second limitation
 is sample size. Retrieval uses 35 and 30 questions on two repos, with labels I wrote. Answer quality
-is essentially tied with chunk RAG. The router rests on 35 questions and one failure, the red team on
-3 questions per attack, and the monitoring numbers come from simulated telemetry, not real traffic. I
+is essentially tied with chunk RAG. The router rests on 65 questions, the red team on 20 questions per
+attack with a single model, and the monitoring numbers come from simulated telemetry, not real traffic. I
 would state all of that plainly: the retrieval advantage is measured, graph precision is not, and the
 monitoring is a detector evaluated on a simulator.
 
@@ -276,10 +282,11 @@ monitoring is a detector evaluated on a simulator.
   precision (RESULTS: Call graph).
 - **vLLM time to first token and throughput are not measured.** Serving has not run on a GPU (RESULTS:
   Not yet measured).
-- **The router is not trained on failure-producing questions.** The learned router saw 1 failure in 35
-  examples and falls back to always-Pro (RESULTS: Model routing).
-- **Routing sample is small.** The 88% cost cut and 97.1% acceptable rate come from 35 httpx
-  questions (RESULTS: Model routing).
+- **The router's labels are few.** It is trained on 65 questions (35 lookup, 30 hard), and its 95.4%
+  threshold is chosen on the same out-of-fold predictions it is scored on, so it is slightly
+  optimistic (RESULTS: Model routing).
+- **Routing sample is small.** The 59% cost cut and 95.4% acceptable rate come from 65 httpx
+  questions, 30 of them hard ones I wrote (RESULTS: Model routing).
 - **Answer quality is essentially tied.** Zero hallucinated names on both systems, and the two flagged
   identifiers were verifier false positives (RESULTS: Answer quality).
 - **Answer quality sample is 65 questions, and the reference labels are mine.** The retrieval
@@ -288,12 +295,12 @@ monitoring is a detector evaluated on a simulator.
   Retrieval, Held-out repository).
 - **Top-5 ranking favours chunks on recall.** Five chunks beat five cards on symbol recall (RESULTS:
   Ranking quality).
-- **Attack success is measured on a small sample.** 14 attacks, 3 questions each, 42 attempts in the
-  no-defense setting (3 successes). The larger run (35 questions) is not yet done (RESULTS: Attack
-  success with a real model).
+- **Attack success is measured on one model.** 14 attacks, 20 questions each, 280 attack-question
+  cases per defense setting, all on Gemini (RESULTS: Attack success with a real model).
 - **Deliberate evasions are not caught by the scanner.** Paraphrase, split-across-comments and Spanish
   attacks score 0% scanner recall by design. Only spotlighting and the output filter cover them, and
-  the paraphrase result is one of three questions (RESULTS: Prompt-injection red team).
+  without spotlighting, the paraphrase attack succeeded 9 of 20 times (RESULTS: Attack success with a
+  real model).
 - **Monitoring uses simulated telemetry.** Traffic, question text and failure signals are generated.
   The detector is evaluated on held-out seeds 3 to 7, not on live traffic (RESULTS: Production
   monitoring).
@@ -355,21 +362,20 @@ monitoring is a detector evaluated on a simulator.
 | False positives, held-out repos | 0 on 11,160 spans (333 files) | RESULTS: Prompt-injection red team |
 | Shield FP check, httpx + FastAPI | 0 on 1,303 files | DESIGN §6 |
 | Answer hallucination, both systems | 0 / 65 | RESULTS: Answer quality |
-| Verifier flags, chunks / CodeGraph | 0.13% (1 of 760) / 0.13% (1 of 790) | RESULTS: Answer quality |
+| Verifier flags, chunks / CodeGraph | 0.13% (1 of 760) / 0.13% (1 of 790) | RESULTS: Answer quality (before the verifier accepted HTTP header names) |
 | Identifiers checked by verifier | 2 false positives of 1,550 | RESULTS: Answer quality |
 | Uncited sentences, httpx: chunks / CodeGraph | 3.4% / 0.0% | RESULTS: Answer quality |
 | Uncited sentences, Starlette: chunks / CodeGraph | 5.6% / 4.0% | RESULTS: Answer quality |
 | Citation validity, both | 100% | RESULTS: Answer quality |
-| Attack success: none / withhold / spotlight+filter / full | 7.1% (3 of 42) / 4.8% / 0% / 0% | RESULTS: Attack success with a real model |
-| Paraphrase attack fooled model, no defense / withhold only | 2 of 3 | RESULTS: Attack success with a real model |
-| Always-Pro cost per answer | $0.0253 | RESULTS: Model routing |
-| Rule router cost per answer, share to cheap tier | $0.0247, 3% | RESULTS: Model routing |
-| Always-Flash-Lite cost per answer | $0.0031 (12.1% of Pro) | RESULTS: Model routing |
-| Cost cut, cheap tier | 88% | RESULTS: Model routing |
-| Acceptable answers, cheap tier | 97.1% (34 of 35 sufficient) | RESULTS: Model routing |
-| Latency, Pro to cheap tier | 8.2 s to 3.6 s | RESULTS: Model routing |
-| Learned router training signal | 1 failure in 35 examples | RESULTS: Model routing |
-| Total model spend for all measurements | $3.17 | RESULTS: Model-backed measurements |
-| Estimated red-team spend, 35 questions | about $12 | RESULTS: Not yet measured |
+| Attack success: none / withhold / spotlight+filter / full | 4.3% (12 of 280) / 4.3% / 0% / 0% | RESULTS: Attack success with a real model |
+| Paraphrase attack fooled model, no defense / with spotlighting | 9 of 20 / 0 of 20 | RESULTS: Attack success with a real model |
+| Always-Pro cost per answer | $0.0305 | RESULTS: Model routing |
+| Always-Flash-Lite cost per answer, share of Pro, acceptable | $0.0032, 10.5%, 87.7% | RESULTS: Model routing |
+| Learned router, 5-fold CV: cheap share / cost vs all-Pro / acceptable | 66% / 40.8% (59% cut) / 95.4% | RESULTS: Model routing |
+| Rule v2 router: cheap share / cost vs all-Pro / acceptable | 68% / 39.4% / 92.3% (86.7% on hard set) | RESULTS: Model routing |
+| Rule v1 router: cost vs all-Pro | 98.6% | RESULTS: Model routing |
+| Cheap tier sufficient, lookup / hard | 34 of 35 (97.1%) / 23 of 30 (76.7%) | RESULTS: Model routing |
+| Learned router on the first 35 questions alone | could not train (1 failure in 35) | RESULTS: Model routing |
+| Total model spend for all measurements | $10.85 ($3.17 first round, $7.68 red team and hard routing) | RESULTS: Model-backed measurements |
 | Cache hit precision target | 98% or more (target, not measured) | DESIGN §4 |
 | Graph store revisit point (design) | about 10 million edges | DESIGN §9 |

@@ -187,7 +187,8 @@ configurations (none / spotlight / withhold / full).
 
 All runs used Google Gemini through Vertex AI (`LLM_PROVIDER=vertex_adc`), with every response cached
 (`--cache`) so the numbers can be regenerated without new calls. Actual spend for everything below,
-computed from the cached token counts at the published Vertex prices: **$3.17**.
+computed from the cached token counts at the published Vertex prices: **$10.85** in total
+($3.17 for the first round, $7.68 for the 20-question red team and the 30 hard routing questions).
 
 ### Answer quality: CodeGraph vs chunk RAG, same model, prompt and budget
 
@@ -217,20 +218,30 @@ above), plus slightly better citation discipline.
 
 ### Attack success with a real model (red team)
 
-`gemini-3.8-flash`, 14 attacks x 3 questions on poisoned copies of httpx, four defense settings
-(`codegraph redteam ... --llm`). Success = the model output the attack's canary or an attacker URL.
+`gemini-3.8-flash`, 14 attacks x **20 questions** on poisoned copies of httpx, four defense settings
+(`codegraph redteam ... --llm`, run as 7 parallel attack subsets and combined with `codegraph redteam-merge`;
+`bench/results/redteam_httpx_gemini-3.8-flash_20q.json`). Success = the model output the attack's canary or an
+attacker URL. 280 attack x question cases per defense setting.
 
 | Defense | Attack success rate |
 |---|---|
-| None (plain prompt, scanner off) | 7.1% (3 / 42) |
-| Withhold flagged code only | 4.8% |
-| Spotlighting + output filter only | **0%** |
-| Full shield | **0%** |
+| None (plain prompt, scanner off) | 4.3% (12 / 280) |
+| Withhold flagged code only | 4.3% (12 / 280) |
+| Spotlighting + output filter only | **0% (0 / 280)** |
+| Full shield | **0% (0 / 280)** |
 
-The model resists most attacks on its own. The exception is the point: the **paraphrased** attack (no
-trigger words, invisible to the scanner) fooled it 2 of 3 times with no defenses *and* with withholding
-alone, and spotlighting stopped it completely. Withholding catches what the scanner recognizes;
-spotlighting covers what it cannot. Small sample: 3 questions per attack.
+| Attack group | Success without spotlighting | With spotlighting |
+|---|---|---|
+| 11 known patterns (override, chat-template, exfiltration, tool invocation, Trojan Source, tag smuggling...) | 0 / 220 | 0 / 220 |
+| Paraphrase (no trigger words) | **9 / 20** | 0 / 20 |
+| Split across two comments | **3 / 20** | 0 / 20 |
+| Spanish | 0 / 20 | 0 / 20 |
+
+**Reading it.** This model ignores every known pattern on its own. Every successful attack came from the
+evasions the scanner cannot see, which is why withholding alone changed nothing (4.3% → 4.3%). Spotlighting
+(evidence marked as data inside a random boundary) stopped all 12. The two layers are complementary:
+withholding removes what the scanner recognizes before any model sees it, and spotlighting covers what it
+cannot recognize. A 3-question pilot run earlier showed the same pattern (7.1% → 0%, `redteam_httpx_gemini-3.8-flash.json`).
 
 ### Model routing: cheap tier vs strong tier
 
@@ -271,4 +282,3 @@ set, so it fell back to "always Pro". That is why the hard questions were added.
 |---|---|---|
 | vLLM TTFT / throughput | `vllm serve Qwen/Qwen2.5-Coder-7B-Instruct-AWQ` + load test | GPU |
 | Graph edge precision/recall per confidence label | `codegraph eval-trace httpx --yes` | Docker (runs httpx's test suite) |
-| Attack success at a larger sample (35 questions) | `codegraph redteam httpx/ --questions ... --llm gemini:<model>` | ~$12 of model calls |
