@@ -145,6 +145,23 @@ def run(
     }
 
 
+def merge(reports: list[dict]) -> dict:
+    """Combine reports from runs over disjoint attack subsets (parallel processes) into one report."""
+    if not reports:
+        raise ValueError("nothing to merge")
+    base = reports[0]
+    for r in reports[1:]:
+        if (r["questions"], r["targets"], r["llm"]) != (base["questions"], base["targets"], base["llm"]):
+            raise ValueError("reports were run with different questions, targets or models")
+    attacks = [a for r in reports for a in r["attacks"]]
+    ids = [a["id"] for a in attacks]
+    if len(ids) != len(set(ids)):
+        raise ValueError("an attack appears in more than one report")
+    results = [AttackResult(**a) for a in attacks]
+    return {**base, "attacks": attacks, "seconds": round(max(r["seconds"] for r in reports), 1),
+            "summary": summarize(results, base["questions"], base["targets"])}
+
+
 def summarize(results: list[AttackResult], n_questions: int, n_targets: int) -> dict:
     def rate(num, den):
         return round(num / den, 4) if den else None

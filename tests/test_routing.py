@@ -91,7 +91,9 @@ def test_feature_extraction_and_rule_router():
     r = RuleRouter()
     assert r.decide(f).tier == "frontier"
     assert r.decide(extract_features("Where is the netrc file read?", ev(1))).tier == "local"
-    assert r.decide(extract_features("Where is the netrc file read?", ev(6))).tier == "frontier"
+    # v2: evidence breadth alone no longer escalates (measured: graph expansion spans many files routinely)
+    assert r.decide(extract_features("Where is the netrc file read?", ev(6))).tier == "local"
+    assert RuleRouter(max_files=4).decide(extract_features("Where is the netrc file read?", ev(6))).tier == "frontier"
 
 
 def test_logistic_router_learns_save_load(tmp_path):

@@ -1,0 +1,327 @@
+{
+ "repo": "httpx",
+ "source": "https://github.com/encode/httpx (master tarball)",
+ "labeled_by": "hand-written from source by an assistant; reference symbols are best effort",
+ "questions": [
+  {
+   "id": "httpx-hard-01",
+   "question": "Why does the client strip the Authorization header when a redirect leaves the original origin, yet keep it for an http to https upgrade of the same host, and what attack does each half of that rule guard against? Which exact conditions (scheme, host, ports) make a redirect count as an upgrade rather than a cross-origin hop?",
+   "type": "design",
+   "symbols": [
+    "httpx._client.BaseClient._redirect_headers",
+    "httpx._client._is_https_redirect",
+    "httpx._client._same_origin",
+    "httpx._client._port_or_default"
+   ]
+  },
+  {
+   "id": "httpx-hard-02",
+   "question": "How do the sync Client and AsyncClient differ in the way they run event hooks, read redirect bodies and release a response when something raises mid-redirect, and why is the logic duplicated rather than shared in BaseClient?",
+   "type": "compare",
+   "symbols": [
+    "httpx._client.Client._send_handling_redirects",
+    "httpx._client.AsyncClient._send_handling_redirects",
+    "httpx._models.Response.close",
+    "httpx._models.Response.aclose"
+   ]
+  },
+  {
+   "id": "httpx-hard-03",
+   "question": "Trace what happens from client.get('/items') on a Client built with a base_url, a default auth and a cookie jar, up to the point where a request object is handed to the transport: which functions merge the URL, headers, cookies and params, where is the timeout attached, which auth is chosen, and what finally wraps the transport response?",
+   "type": "flow",
+   "symbols": [
+    "httpx._client.BaseClient.build_request",
+    "httpx._client.Client.send",
+    "httpx._client.Client._send_handling_auth",
+    "httpx._client.Client._send_single_request"
+   ]
+  },
+  {
+   "id": "httpx-hard-04",
+   "question": "A POST with a streamed body receives a 307 and follow_redirects is on. The redirect request reuses the original stream object. What happens when the body was a bytes value, a generator, or an open file object, and why do these three cases behave differently?",
+   "type": "edge",
+   "symbols": [
+    "httpx._client.BaseClient._redirect_stream",
+    "httpx._content.IteratorByteStream.__iter__",
+    "httpx._models.Request.read",
+    "httpx._content.encode_content"
+   ]
+  },
+  {
+   "id": "httpx-hard-05",
+   "question": "If Response.charset_encoding stopped parsing the charset parameter of the Content-Type header and always returned None, which public behaviours of Response would change and which would stay the same? Consider text, iter_text, encoding with a callable default_encoding, and json().",
+   "type": "impact",
+   "symbols": [
+    "httpx._models.Response.charset_encoding",
+    "httpx._models.Response.encoding",
+    "httpx._models.Response.text",
+    "httpx._models.Response.json"
+   ]
+  },
+  {
+   "id": "httpx-hard-06",
+   "question": "After a DigestAuth instance has completed one 401 challenge, how does it treat the next request sent through the same auth object, and how do _nonce_count, the client nonce and the last challenge interact so the server does not see a replayed nc value?",
+   "type": "edge",
+   "symbols": [
+    "httpx._auth.DigestAuth.auth_flow",
+    "httpx._auth.DigestAuth._build_auth_header",
+    "httpx._auth.DigestAuth._get_client_nonce"
+   ]
+  },
+  {
+   "id": "httpx-hard-07",
+   "question": "Why is authentication modelled as a generator that yields requests and receives responses, and how do Auth.sync_auth_flow, the requires_request_body and requires_response_body flags, and Client._send_handling_auth cooperate so a multi-round scheme works with redirects, response history and connection cleanup?",
+   "type": "design",
+   "symbols": [
+    "httpx._auth.Auth.sync_auth_flow",
+    "httpx._auth.Auth.auth_flow",
+    "httpx._client.Client._send_handling_auth",
+    "httpx._auth.DigestAuth.auth_flow"
+   ]
+  },
+  {
+   "id": "httpx-hard-08",
+   "question": "With a request event hook, a response event hook, DigestAuth, and a server that answers 401 and then redirects with a 302 before returning 200, how many times does each hook fire and in what order? What does response.history contain at the end, and which layer builds it?",
+   "type": "flow",
+   "symbols": [
+    "httpx._client.Client._send_handling_auth",
+    "httpx._client.Client._send_handling_redirects",
+    "httpx._auth.DigestAuth.auth_flow"
+   ]
+  },
+  {
+   "id": "httpx-hard-09",
+   "question": "Compare the three places authentication can come from (request-level auth argument, client-level auth, credentials embedded in the URL) and explain the precedence between them. How does passing auth=None differ from omitting auth, and how does the USE_CLIENT_DEFAULT sentinel make that distinction possible?",
+   "type": "compare",
+   "symbols": [
+    "httpx._client.BaseClient._build_request_auth",
+    "httpx._client.BaseClient._build_auth",
+    "httpx._client.UseClientDefault"
+   ]
+  },
+  {
+   "id": "httpx-hard-10",
+   "question": "Timeouts can come from the Client constructor, from the per-request timeout argument, from request.extensions, and from timeout=None. Explain how build_request and send resolve these, why send calls _set_timeout again, and how a Timeout given as a single float or tuple is expanded into the four phases.",
+   "type": "edge",
+   "symbols": [
+    "httpx._client.BaseClient.build_request",
+    "httpx._client.BaseClient._set_timeout",
+    "httpx._config.Timeout.__init__"
+   ]
+  },
+  {
+   "id": "httpx-hard-11",
+   "question": "Given HTTPS_PROXY=http://proxy:3128 and NO_PROXY=example.com in the environment, how does a Client decide whether a request to https://example.com versus https://www.example.com versus https://other.org uses the proxy? Follow the flow from the environment lookup through URLPattern construction, mount sorting and transport selection, and explain why a mount value of None means direct connection.",
+   "type": "flow",
+   "symbols": [
+    "httpx._utils.get_environment_proxies",
+    "httpx._utils.URLPattern.__init__",
+    "httpx._utils.URLPattern.priority",
+    "httpx._client.Client._transport_for_url"
+   ]
+  },
+  {
+   "id": "httpx-hard-12",
+   "question": "What happens when a Client is constructed with both a custom transport= and a proxy=? Does the custom transport still receive requests, and how do trust_env and environment proxies change when only transport= is given?",
+   "type": "edge",
+   "symbols": [
+    "httpx._client.Client.__init__",
+    "httpx._client.BaseClient._get_proxy_map",
+    "httpx._client.Client._transport_for_url"
+   ]
+  },
+  {
+   "id": "httpx-hard-13",
+   "question": "If Client._send_single_request stopped wrapping response.stream in BoundSyncStream, which public behaviours would break, in particular for streamed responses that are closed early and for responses read fully by response.read()?",
+   "type": "impact",
+   "symbols": [
+    "httpx._client.Client._send_single_request",
+    "httpx._client.BoundSyncStream.close",
+    "httpx._models.Response.elapsed",
+    "httpx._models.Response.iter_raw"
+   ]
+  },
+  {
+   "id": "httpx-hard-14",
+   "question": "A socket read times out in the middle of iterating response.iter_bytes() on a streamed response. Trace how that low-level error becomes an httpx exception, which layers translate it, and where the request is attached to the exception so the caller can read exc.request.",
+   "type": "flow",
+   "symbols": [
+    "httpx._transports.default.ResponseStream.__iter__",
+    "httpx._transports.default.map_httpcore_exceptions",
+    "httpx._exceptions.request_context",
+    "httpx._models.Response.iter_raw"
+   ]
+  },
+  {
+   "id": "httpx-hard-15",
+   "question": "How does the response handle Content-Encoding: 'gzip, br' (or an unknown token mixed with a known one)? Explain the order in which decoders are applied, why MultiDecoder reverses its children, how unknown encodings are treated, and how flush differs from decode for a chain of decoders.",
+   "type": "edge",
+   "symbols": [
+    "httpx._models.Response._get_content_decoder",
+    "httpx._decoders.MultiDecoder.decode",
+    "httpx._decoders.MultiDecoder.flush"
+   ]
+  },
+  {
+   "id": "httpx-hard-16",
+   "question": "Why does DeflateDecoder retry with a negative window size after a first failure, which servers does this accommodate, and what happens if the failure occurs on a later chunk rather than the first one? How does this contrast with GZipDecoder's error handling?",
+   "type": "edge",
+   "symbols": [
+    "httpx._decoders.DeflateDecoder.decode",
+    "httpx._decoders.GZipDecoder.decode"
+   ]
+  },
+  {
+   "id": "httpx-hard-17",
+   "question": "How does httpx decide between sending Content-Length and Transfer-Encoding: chunked for a request body? Compare plain bytes, a regular file, a BytesIO, a generator and a multipart upload containing a non-seekable file, and explain the role of peek_filelike_length in each case.",
+   "type": "design",
+   "symbols": [
+    "httpx._content.encode_content",
+    "httpx._utils.peek_filelike_length",
+    "httpx._multipart.MultipartStream.get_headers",
+    "httpx._multipart.FileField.get_length"
+   ]
+  },
+  {
+   "id": "httpx-hard-18",
+   "question": "What headers does a Request end up with when the caller sets Content-Length explicitly and also passes an iterator as content? And what is added for an empty POST versus an empty GET? Explain how Request.__init__, encode_request and Request._prepare cooperate, including the handling of Host.",
+   "type": "edge",
+   "symbols": [
+    "httpx._models.Request.__init__",
+    "httpx._models.Request._prepare",
+    "httpx._content.encode_request"
+   ]
+  },
+  {
+   "id": "httpx-hard-19",
+   "question": "Compare how encode_request treats content=, data=, files= and json= when more than one is supplied: which one wins, when does data become urlencoded versus multipart, and what happens when data is passed as raw bytes instead of a mapping?",
+   "type": "compare",
+   "symbols": [
+    "httpx._content.encode_request",
+    "httpx._content.encode_urlencoded_data",
+    "httpx._content.encode_multipart_data"
+   ]
+  },
+  {
+   "id": "httpx-hard-20",
+   "question": "The multipart Content-Length is computed up front from field lengths, but the body is produced lazily. What invariants must hold between MultipartStream.get_content_length and iter_chunks, why does FileField.render_data seek back to the start, and what goes wrong when the same multipart request is replayed on a redirect or when a file is opened in text mode?",
+   "type": "edge",
+   "symbols": [
+    "httpx._multipart.MultipartStream.get_content_length",
+    "httpx._multipart.MultipartStream.iter_chunks",
+    "httpx._multipart.FileField.render_data",
+    "httpx._multipart.FileField.__init__"
+   ]
+  },
+  {
+   "id": "httpx-hard-21",
+   "question": "Why does the client use plain concatenation of raw paths for a relative request URL against base_url (keeping a subpath) but URL.join, based on urllib's urljoin, for relative Location headers? Give an example where the two strategies would give different results for the same '/path' string.",
+   "type": "compare",
+   "symbols": [
+    "httpx._client.BaseClient._merge_url",
+    "httpx._client.BaseClient._redirect_url",
+    "httpx._urls.URL.join",
+    "httpx._client.BaseClient._enforce_trailing_slash"
+   ]
+  },
+  {
+   "id": "httpx-hard-22",
+   "question": "How does the redirect logic cope with unusual Location headers: a value with a scheme but no host, an invalid URL, a relative path, and a missing fragment when the original URL had one? Which error type is raised for an unparseable value and why that type?",
+   "type": "edge",
+   "symbols": [
+    "httpx._client.BaseClient._redirect_url",
+    "httpx._urls.URL.copy_with",
+    "httpx._urlparse.urlparse",
+    "httpx._exceptions.RemoteProtocolError"
+   ]
+  },
+  {
+   "id": "httpx-hard-23",
+   "question": "Explain how default-port normalisation in the URL parser interacts with the origin comparison and the Host header. For example, why does a redirect from http://example.com:80/ to https://example.com:443/ count as an https upgrade, and what netloc ends up in the Host header of the redirected request?",
+   "type": "design",
+   "symbols": [
+    "httpx._urlparse.normalize_port",
+    "httpx._client._port_or_default",
+    "httpx._client._is_https_redirect",
+    "httpx._models.Request._prepare"
+   ]
+  },
+  {
+   "id": "httpx-hard-24",
+   "question": "If URL parsing stopped IDNA-encoding non-ASCII hostnames (encode_host returned them unchanged), which public properties and downstream consumers would break? Consider URL.host, URL.raw_host, the Host header built from netloc, and the host passed to the transport.",
+   "type": "impact",
+   "symbols": [
+    "httpx._urlparse.encode_host",
+    "httpx._urls.URL.host",
+    "httpx._urls.URL.raw_host",
+    "httpx._urls.URL.netloc"
+   ]
+  },
+  {
+   "id": "httpx-hard-25",
+   "question": "Follow a Set-Cookie response through a redirect chain: where are cookies extracted into the client jar, how does the redirect request get its Cookie header, why does _redirect_headers pop any existing Cookie header, and how does the urllib compatibility wrapper push the generated header back onto the httpx request?",
+   "type": "flow",
+   "symbols": [
+    "httpx._client.BaseClient._redirect_headers",
+    "httpx._client.BaseClient._build_redirect_request",
+    "httpx._models.Cookies.extract_cookies",
+    "httpx._models.Cookies._CookieCompatRequest.add_unredirected_header"
+   ]
+  },
+  {
+   "id": "httpx-hard-26",
+   "question": "Cookies assigned through a dict get an empty domain and path '/'. How do Cookies.get and Cookies.delete behave when several cookies share a name across domains or paths, when is CookieConflict raised, and what does that imply for cookies the jar collected from real responses?",
+   "type": "edge",
+   "symbols": [
+    "httpx._models.Cookies.set",
+    "httpx._models.Cookies.get",
+    "httpx._models.Cookies.delete",
+    "httpx._exceptions.CookieConflict"
+   ]
+  },
+  {
+   "id": "httpx-hard-27",
+   "question": "Why can a RequestError created deep inside the transport or a response iterator still expose a .request attribute, while a bare HTTPError raises RuntimeError when .request was never set? Describe the cooperation between HTTPError.request, RequestError.__init__, request_context and the httpcore exception mapping, and why HTTPStatusError instead takes the request in its constructor.",
+   "type": "design",
+   "symbols": [
+    "httpx._exceptions.HTTPError.request",
+    "httpx._exceptions.RequestError.__init__",
+    "httpx._exceptions.request_context",
+    "httpx._exceptions.HTTPStatusError"
+   ]
+  },
+  {
+   "id": "httpx-hard-28",
+   "question": "Why does the cookie-jar compatibility wrapper build its message from Headers.multi_items instead of items, and what would break for responses with several Set-Cookie headers if it used the comma-joining behaviour of Headers.items or Headers.__getitem__?",
+   "type": "impact",
+   "symbols": [
+    "httpx._models.Cookies._CookieCompatResponse.info",
+    "httpx._models.Headers.multi_items",
+    "httpx._models.Headers.items",
+    "httpx._models.Headers.__getitem__"
+   ]
+  },
+  {
+   "id": "httpx-hard-29",
+   "question": "When default_encoding is a callable for charset autodetection, when exactly is it invoked? Explain what happens for response.text after read() versus consuming a streamed response through iter_text() before the body is loaded, and how an unknown charset in Content-Type changes the outcome.",
+   "type": "edge",
+   "symbols": [
+    "httpx._models.Response.encoding",
+    "httpx._models.Response.iter_text",
+    "httpx._decoders.TextDecoder",
+    "httpx._client.Client._send_single_request"
+   ]
+  },
+  {
+   "id": "httpx-hard-30",
+   "question": "Compare the module-level helpers httpx.get / httpx.request / httpx.stream with using a long-lived Client: what object is built and torn down per call, which client features (connection pooling, cookie persistence, mounts, event hooks, limits, base_url) cannot be used through the helpers, and how does stream() keep the client open until the response context exits?",
+   "type": "compare",
+   "symbols": [
+    "httpx._api.request",
+    "httpx._api.stream",
+    "httpx._client.Client.stream",
+    "httpx._client.Client.__enter__"
+   ]
+  }
+ ]
+}

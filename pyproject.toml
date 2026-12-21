@@ -4,7 +4,22 @@ version = "0.1.0"
 description = "Hybrid AST + call-graph + semantic repository Q&A with exact file/line citations"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "SaiKrishna-Perugu" }]
+keywords = ["rag", "code-search", "call-graph", "tree-sitter", "llm", "mcp", "prompt-injection", "observability"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = [
     # Native wheels: pinned to versions verified to load under Windows Smart App Control.
     "tree-sitter>=0.25,<0.28",
@@ -14,7 +29,10 @@ dependencies = [
 ]
 
 [project.urls]
+Homepage = "https://github.com/SaiKrishna-Perugu/CodeGraph"
 Repository = "https://github.com/SaiKrishna-Perugu/CodeGraph"
+Issues = "https://github.com/SaiKrishna-Perugu/CodeGraph/issues"
+Results = "https://github.com/SaiKrishna-Perugu/CodeGraph/blob/main/docs/RESULTS.md"
 Documentation = "https://github.com/SaiKrishna-Perugu/CodeGraph/blob/main/docs/DESIGN.md"
 
 [project.optional-dependencies]
@@ -31,7 +49,7 @@ dev = ["pytest>=8", "pyyaml>=6", "codegraph-rag[all]"]
 codegraph = "codegraph.cli:main"
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.26"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
