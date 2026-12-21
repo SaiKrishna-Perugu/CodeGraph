@@ -350,7 +350,7 @@ stronger labels (`import`, `inferred`).
 | Week | Deliverable | Exit criterion |
 |---|---|---|
 | 1–2 | ✅ Parser, resolver, incremental index, secret/injection scanners, CLI, trace-based evaluator | 29 tests green; numbers in §7.3 |
-| 2 | Run `eval-trace` on httpx and FastAPI in Docker; fix the top 3 recall gaps it shows; git-diff change source | ⏳ needs Docker running |
+| 2 | ✅ `eval-trace` on httpx in Docker: precision ≥ 93.5%, recall 52.2% (86.0% on explicit calls); misses classified (82% implicit protocol/property calls) · ⏳ model implicit calls as edges, FastAPI | Per-label precision/recall table published |
 | 3 | ✅ Symbol cards, embeddings, BM25 + RRF; naive-chunk baseline; 35-question httpx benchmark | Equal-budget recall 0.89 vs 0.63 at 2k tokens |
 | 4 | ✅ Intent router, graph expansion + budgeting, grounded answers + verifier, MCP server (FastAPI service still to do) | 55+ tests; MCP tools read-only and shielded |
 | 5 | 300-question benchmark + eval report v1 | **Blog post 1:** "Why chunk-RAG fails on code: numbers" |
@@ -373,6 +373,9 @@ itself a signal.
   chunk-based RAG with the same embedding model (0.89 vs 0.63 on httpx; **+21% on held-out
   Starlette**, 0.94 vs 0.78). Answers verified at **0 invented symbols across 65 questions**
   (Gemini 3.8 Flash on Vertex AI).
+* Measured call-graph accuracy against **runtime traces** of httpx's test suite (2,971 real edges):
+  **93.5% precision** (97% for import-resolved and type-inferred edges) and 86% recall on explicit calls;
+  classified every miss and found 82% were implicit protocol/property calls, setting the next feature.
 * Designed **incremental indexing** with a proven invariant (incremental == full rebuild,
   property-tested); re-indexes a FastAPI-scale repo (8.7k symbols, 24.8k call sites) in [t] s
   after a commit vs 4.9 s full.

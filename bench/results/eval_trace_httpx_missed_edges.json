@@ -1,0 +1,171 @@
+{
+ "runtime_edges": 2971,
+ "missed": 1419,
+ "categories": {
+  "protocol method (dunder: with/[]/in/bool/len/iter/==)": 638,
+  "property access (no call syntax)": 528,
+  "other (higher-order calls, getattr, callbacks in library code)": 142,
+  "callback or mock defined in tests (passed as a value)": 89,
+  "dynamic dispatch (static edge points at another class's method of that name)": 22
+ },
+ "examples": {
+  "protocol method (dunder: with/[]/in/bool/len/iter/==)": [
+   "httpx._api.request -> httpx._client.Client.__enter__",
+   "httpx._api.request -> httpx._client.Client.__exit__",
+   "httpx._api.stream -> httpx._client.Client.__enter__",
+   "httpx._api.stream -> httpx._client.Client.__exit__",
+   "httpx._auth.BasicAuth.auth_flow -> httpx._models.Headers.__setitem__",
+   "httpx._auth.DigestAuth.auth_flow -> httpx._models.Cookies.__bool__"
+  ],
+  "dynamic dispatch (static edge points at another class's method of that name)": [
+   "httpx._auth.Auth.async_auth_flow -> httpx._auth.BasicAuth.auth_flow",
+   "httpx._auth.Auth.async_auth_flow -> httpx._auth.DigestAuth.auth_flow",
+   "httpx._auth.Auth.async_auth_flow -> httpx._auth.FunctionAuth.auth_flow",
+   "httpx._auth.Auth.sync_auth_flow -> httpx._auth.BasicAuth.auth_flow",
+   "httpx._auth.Auth.sync_auth_flow -> httpx._auth.DigestAuth.auth_flow",
+   "httpx._auth.Auth.sync_auth_flow -> httpx._auth.NetRCAuth.auth_flow"
+  ],
+  "other (higher-order calls, getattr, callbacks in library code)": [
+   "httpx._auth.Auth.async_auth_flow -> httpx._models.Request.aread",
+   "httpx._auth.Auth.async_auth_flow -> httpx._models.Response.aread",
+   "httpx._auth.Auth.sync_auth_flow -> httpx._models.Request.read",
+   "httpx._auth.Auth.sync_auth_flow -> httpx._models.Response.read",
+   "httpx._auth.DigestAuth.auth_flow -> httpx._models.Headers.get_list",
+   "httpx._client.AsyncClient._send_handling_auth -> httpx._auth.Auth.auth_flow"
+  ],
+  "callback or mock defined in tests (passed as a value)": [
+   "httpx._auth.Auth.async_auth_flow -> tests.client.test_auth.RepeatAuth.auth_flow",
+   "httpx._auth.Auth.async_auth_flow -> tests.client.test_auth.ResponseBodyAuth.auth_flow",
+   "httpx._auth.Auth.sync_auth_flow -> tests.client.test_auth.RepeatAuth.auth_flow",
+   "httpx._auth.Auth.sync_auth_flow -> tests.client.test_auth.ResponseBodyAuth.auth_flow",
+   "httpx._auth.DigestAuth._build_auth_header -> tests.test_auth.test_digest_auth_rfc_7616_md5.mock_get_client_nonce",
+   "httpx._auth.DigestAuth._build_auth_header -> tests.test_auth.test_digest_auth_rfc_7616_sha_256.mock_get_client_nonce"
+  ],
+  "property access (no call syntax)": [
+   "httpx._auth.DigestAuth._build_auth_header -> httpx._urls.URL.raw_path",
+   "httpx._auth.DigestAuth.auth_flow -> httpx._models.Response.cookies",
+   "httpx._auth.NetRCAuth.auth_flow -> httpx._urls.URL.host",
+   "httpx._client.AsyncClient._send_handling_redirects -> httpx._models.Response.has_redirect_location",
+   "httpx._client.AsyncClient._send_single_request -> httpx._client.BaseClient.cookies",
+   "httpx._client.AsyncClient._send_single_request -> httpx._models.Response.http_version"
+  ]
+ },
+ "report": {
+  "runtime_edges": 2971,
+  "static_edges": 1679,
+  "recall": 0.5224,
+  "precision_lower_bound": 0.9349,
+  "by_confidence": {
+   "exact": {
+    "edges_with_executed_caller": 331,
+    "confirmed": 262,
+    "precision_lower_bound": 0.7915
+   },
+   "import": {
+    "edges_with_executed_caller": 880,
+    "confirmed": 856,
+    "precision_lower_bound": 0.9727
+   },
+   "inherited": {
+    "edges_with_executed_caller": 12,
+    "confirmed": 12,
+    "precision_lower_bound": 1.0
+   },
+   "inferred": {
+    "edges_with_executed_caller": 356,
+    "confirmed": 345,
+    "precision_lower_bound": 0.9691
+   },
+   "heuristic": {
+    "edges_with_executed_caller": 81,
+    "confirmed": 77,
+    "precision_lower_bound": 0.9506
+   }
+  },
+  "sample_missed": {
+   "httpx._api.request": [
+    "httpx._client.Client.__enter__",
+    "httpx._client.Client.__exit__"
+   ],
+   "httpx._api.stream": [
+    "httpx._client.Client.__enter__",
+    "httpx._client.Client.__exit__"
+   ],
+   "httpx._auth.Auth.async_auth_flow": [
+    "httpx._auth.BasicAuth.auth_flow",
+    "httpx._auth.DigestAuth.auth_flow",
+    "httpx._auth.FunctionAuth.auth_flow",
+    "httpx._models.Request.aread",
+    "httpx._models.Response.aread"
+   ],
+   "httpx._auth.Auth.sync_auth_flow": [
+    "httpx._auth.BasicAuth.auth_flow",
+    "httpx._auth.DigestAuth.auth_flow",
+    "httpx._auth.NetRCAuth.auth_flow",
+    "httpx._models.Request.read",
+    "httpx._models.Response.read"
+   ],
+   "httpx._auth.BasicAuth.auth_flow": [
+    "httpx._models.Headers.__setitem__"
+   ],
+   "httpx._auth.DigestAuth._build_auth_header": [
+    "httpx._urls.URL.raw_path",
+    "tests.test_auth.test_digest_auth_rfc_7616_md5.mock_get_client_nonce",
+    "tests.test_auth.test_digest_auth_rfc_7616_sha_256.mock_get_client_nonce"
+   ],
+   "httpx._auth.DigestAuth.auth_flow": [
+    "httpx._models.Cookies.__bool__",
+    "httpx._models.Headers.__contains__",
+    "httpx._models.Headers.__setitem__",
+    "httpx._models.Headers.get_list",
+    "httpx._models.Response.cookies"
+   ],
+   "httpx._auth.FunctionAuth.auth_flow": [
+    "tests.client.test_auth.test_custom_auth.auth"
+   ],
+   "httpx._auth.NetRCAuth.auth_flow": [
+    "httpx._models.Headers.__setitem__",
+    "httpx._urls.URL.host"
+   ],
+   "httpx._client.AsyncClient.__aenter__": [
+    "httpx._transports.base.AsyncBaseTransport.__aenter__",
+    "httpx._transports.default.AsyncHTTPTransport.__aenter__",
+    "tests.client.test_async_client.test_context_managed_transport.Transport.__aenter__",
+    "tests.client.test_async_client.test_context_managed_transport_and_mount.Transport.__aenter__"
+   ],
+   "httpx._client.AsyncClient.__aexit__": [
+    "httpx._transports.base.AsyncBaseTransport.__aexit__",
+    "httpx._transports.default.AsyncHTTPTransport.__aexit__",
+    "tests.client.test_async_client.test_context_managed_transport.Transport.__aexit__",
+    "tests.client.test_async_client.test_context_managed_transport_and_mount.Transport.__aexit__"
+   ],
+   "httpx._client.AsyncClient.__init__": [
+    "httpx._client.BaseClient.__init__",
+    "httpx._utils.URLPattern.__eq__",
+    "httpx._utils.URLPattern.__hash__",
+    "httpx._utils.URLPattern.__lt__"
+   ],
+   "httpx._client.AsyncClient._send_handling_auth": [
+    "httpx._auth.Auth.auth_flow",
+    "httpx._auth.DigestAuth.auth_flow",
+    "httpx._models.Response.aclose",
+    "httpx._models.Response.aread",
+    "tests.client.test_auth.SyncOrAsyncAuth.async_auth_flow"
+   ],
+   "httpx._client.AsyncClient._send_handling_redirects": [
+    "httpx._models.Response.aclose",
+    "httpx._models.Response.aread",
+    "httpx._models.Response.has_redirect_location",
+    "tests.client.test_event_hooks.test_async_event_hooks.on_request",
+    "tests.client.test_event_hooks.test_async_event_hooks.on_response"
+   ],
+   "httpx._client.AsyncClient._send_single_request": [
+    "httpx._client.BaseClient.cookies",
+    "httpx._models.Response.http_version",
+    "httpx._models.Response.reason_phrase",
+    "httpx._models.Response.request",
+    "httpx._transports.asgi.ASGITransport.handle_async_request"
+   ]
+  }
+ }
+}

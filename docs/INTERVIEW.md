@@ -58,6 +58,8 @@ traversal do the structural work, and the LLM only explains a verified subgraph.
 - Routing on 65 questions: the learned router sent 66% to Flash-Lite at 40.8% of the all-Pro cost
   (a 59% cut), with 95.4% judged acceptable. Always-Flash-Lite cost $0.0032 per answer against
   $0.0305 for always-Pro, but only 87.7% were judged acceptable.
+- Graph accuracy on httpx, against runtime traces: precision 93.5% (lower bound), recall 52.2%,
+  and recall 86.0% on explicit call expressions.
 - Monitoring: 50 of 50 held-out injected failures detected, zero false pages, and 11.8 µs p50
   overhead on the request path.
 - Red team: payload delivery to the model fell from 85.1% (no shield) to 18.6%. With Gemini over 20
@@ -78,8 +80,8 @@ traversal do the structural work, and the LLM only explains a verified subgraph.
 
 ### What I'd do next
 
-- Run `codegraph eval-trace` in Docker to measure graph precision and recall per confidence label.
-  The current 74.8% and 45.8% figures are coverage, not precision.
+- Model implicit calls as edges: `with` blocks, subscripts, `in` checks and property reads. They are 82%
+  of the edges the static graph missed in the runtime trace, so this is the biggest recall gain available.
 - Add more routing labels. 65 is small, and the 95.4% threshold is chosen on the same out-of-fold
   predictions it is scored on, so nested cross-validation would give an unbiased number.
 - Run vLLM on a GPU to measure time to first token and throughput.
@@ -91,16 +93,13 @@ traversal do the structural work, and the LLM only explains a verified subgraph.
 
 ### 1. How do you know the call graph is right?
 
-Honestly, I can't yet claim precision, and I say so. What I have measured is coverage: 74.8% of
-httpx call sites and 45.8% of FastAPI call sites resolve to an internal symbol. Coverage is not
-precision. The check I built is `eval-trace`. It runs the repo's own tests under `sys.setprofile`,
-records which repo functions actually called which, and scores the static graph. Recall is the share
-of runtime edges the static graph found. Precision is a lower bound: among static edges whose caller
-ran, the share seen at runtime. It is a lower bound because a real edge the tests never exercise
-counts against it. Both are reported per confidence label (exact, import, inherited, inferred,
-heuristic), so each resolution strategy has to justify itself with data. The command executes repo
-code, so it refuses to run without `--yes` and belongs in a container. It is built, but I have not
-run it yet because it needs Docker. That is the first thing I would finish.
+I measured it with `codegraph eval-trace`. It ran httpx's own test suite in Docker under a call
+tracer (1,411 passed, 1 failed, 1 skipped) and recorded 2,971 runtime edges. Precision is 93.5%, a
+lower bound, since a real edge the tests never exercise counts against it. Recall is 52.2% (1,552
+of 2,971), or 86.0% on calls written as call expressions. By label, import is 97.3% precise,
+inferred 96.9%, heuristic 95.1%, inherited 100% and exact 79.1%. Exact is least precise because a
+`self.` call in a base class runs the subclass override at runtime. Most misses are implicit calls:
+82% are protocol methods, property reads or similar calls with no call syntax.
 
 ### 2. Python is dynamic. What do you do about `obj.method()`?
 
@@ -253,8 +252,9 @@ for the same reason.
 ### 13. What would you do differently?
 
 Three things. First, I would run the graph precision check, `eval-trace`, before building retrieval,
-routing, monitoring and the shield on top of the graph. Those layers rest on a graph whose precision I
-have not measured yet, and my Phase 1 numbers are coverage. Second, I would write the harder
+routing, monitoring and the shield on top of the graph. I ran it last; it came back at 93.5% precision,
+but it also showed that 82% of the missed edges are implicit calls, which I would have modelled from the
+start had I known. Second, I would write the harder
 benchmark earlier. My first 35 httpx questions produced only one cheap-tier failure, so the learned
 router could not train on them. I added 30 hard questions afterwards. Architecture and cross-module questions would have given it real
 signal, and would have exposed the rule router's miscalibration sooner. Third, I would turn each
@@ -263,23 +263,27 @@ correct the framing after the numbers came in.
 
 ### 14. What is the biggest limitation?
 
-The biggest limitation is that graph correctness is not measured yet. I have coverage (74.8% on httpx,
-45.8% on FastAPI) and a runtime-trace evaluator, but I have not run precision and recall per
-confidence label, because `eval-trace` needs Docker to execute the repo's tests safely. Any claim that
-depends on exact call edges stands on weaker ground than the retrieval numbers. The second limitation
+The biggest limitation is graph recall. Against runtime traces of httpx's test suite, precision is
+93.5%, but recall is 52.2%: the static graph sees calls written as call expressions (86.0% recall on
+those) and misses implicit ones, such as dunder methods behind `with`, `[]` and `in`, and property reads.
+Those are 82% of the misses. `exact` edges are also only 79.1% precise, because a `self.` call in a base
+class resolves to the base method while runtime dispatches to a subclass override. The second limitation
 is sample size. Retrieval uses 35 and 30 questions on two repos, with labels I wrote. Answer quality
 is essentially tied with chunk RAG. The router rests on 65 questions, the red team on 20 questions per
 attack with a single model, and the monitoring numbers come from simulated telemetry, not real traffic. I
-would state all of that plainly: the retrieval advantage is measured, graph precision is not, and the
-monitoring is a detector evaluated on a simulator.
+would state all of that plainly: the retrieval advantage and graph precision are measured on one or
+two repos, and the monitoring is a detector evaluated on a simulator.
 
 ---
 
 ## Honest limitations
 
-- **Graph precision and recall are not measured.** `codegraph eval-trace` has not been run on httpx or
-  FastAPI, because it needs Docker. The 74.8% and 45.8% figures are resolution coverage, not
-  precision (RESULTS: Call graph).
+- **Recall misses implicit calls.** 82% of the missed runtime edges are protocol methods (such as
+  `with`, `[]` and `in`), property reads, or other calls with no call syntax, which a graph built
+  from call expressions cannot see (RESULTS: Graph accuracy against runtime traces).
+- **`exact` edges are 79.1% precise.** A `self.` call in a base class resolves to the base method,
+  but at runtime dispatch goes to a subclass override (RESULTS: Graph accuracy against runtime
+  traces).
 - **vLLM time to first token and throughput are not measured.** Serving has not run on a GPU (RESULTS:
   Not yet measured).
 - **The router's labels are few.** It is trained on 65 questions (35 lookup, 30 hard), and its 95.4%
@@ -323,6 +327,9 @@ monitoring is a detector evaluated on a simulator.
 |---|---|---|
 | httpx symbols / call sites | 1,289 / 4,169 | RESULTS: Call graph; DESIGN §7.3 |
 | FastAPI symbols / call sites | 8,723 / 24,792 | RESULTS: Call graph |
+| Graph precision, httpx (lower bound) | 93.5% | RESULTS: Graph accuracy against runtime traces |
+| Graph recall, httpx | 52.2% (1,552 of 2,971) | RESULTS: Graph accuracy against runtime traces |
+| Graph recall on explicit call expressions, httpx | 86.0% (1,552 of 1,805) | RESULTS: Graph accuracy against runtime traces |
 | Internal resolution, httpx | 74.8% (was 60.3%) | RESULTS: Call graph; DESIGN §7.3 |
 | Internal resolution, FastAPI | 45.8% (was 30.6%) | RESULTS: Call graph; DESIGN §7.3 |
 | Heuristic edges, httpx | 1,224 to 98 | DESIGN §7.3 |
