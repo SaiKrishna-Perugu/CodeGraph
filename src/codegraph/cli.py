@@ -562,6 +562,28 @@ def bench_answers(
 
 
 @app.command()
+def ui(
+    host: str = typer.Option("127.0.0.1", "--host", help="Keep 127.0.0.1: the UI can clone repos and read local folders"),
+    port: int = typer.Option(8000, "--port"),
+    home: Path | None = typer.Option(None, "--home", envvar="CODEGRAPH_HOME", help="Where projects, indexes and clones live (default ~/.codegraph)"),
+    open_browser: bool = typer.Option(True, "--open/--no-open", help="Open the UI in your browser"),
+) -> None:
+    """Start the web UI: add projects by folder path or Git URL, then ask, explore and review findings."""
+    from codegraph.webui.app import serve_ui
+
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        typer.echo("Warning: the UI only answers requests addressed to localhost; binding elsewhere is not supported.", err=True)
+    url = f"http://127.0.0.1:{port}/"
+    typer.echo(f"CodeGraph UI on {url}  (Ctrl+C to stop)")
+    if open_browser:
+        import threading
+        import webbrowser
+
+        threading.Timer(1.2, lambda: webbrowser.open(url)).start()
+    serve_ui(host=host, port=port, home=home)
+
+
+@app.command()
 def mcp(db: Path | None = DbOpt) -> None:
     """Serve the index as a read-only MCP server over stdio (for Claude Code, Cursor, ...)."""
     from codegraph.mcp_server import serve

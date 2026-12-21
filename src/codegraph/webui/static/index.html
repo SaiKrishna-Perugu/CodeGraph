@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CodeGraph</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">◆</span>
+      <span class="brand-name">CodeGraph</span>
+      <span class="brand-tag">call-graph code intelligence</span>
+    </div>
+    <a class="toplink" href="/api/docs" target="_blank" rel="noopener">API</a>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <section class="card add-card">
+        <h2>Add a project</h2>
+        <div class="segmented" role="tablist">
+          <button type="button" class="seg active" data-source="path" role="tab">Local folder</button>
+          <button type="button" class="seg" data-source="git" role="tab">Git repository</button>
+        </div>
+        <form id="add-form" autocomplete="off">
+          <div class="field source-path">
+            <label for="add-path">Folder path</label>
+            <input id="add-path" type="text" placeholder="C:\Users\you\projects\my-app" spellcheck="false">
+          </div>
+          <div class="field source-git hidden">
+            <label for="add-url">Repository URL</label>
+            <input id="add-url" type="text" placeholder="https://github.com/encode/httpx" spellcheck="false">
+          </div>
+          <div class="field source-git hidden">
+            <label for="add-branch">Branch <span class="muted">(optional)</span></label>
+            <input id="add-branch" type="text" placeholder="default branch" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="add-name">Display name <span class="muted">(optional)</span></label>
+            <input id="add-name" type="text" placeholder="derived from the path or URL">
+          </div>
+          <label class="check">
+            <input id="add-embed" type="checkbox">
+            <span>Semantic search <span class="muted">(downloads a ~600 MB model on first use)</span></span>
+          </label>
+          <button type="submit" class="btn primary wide" id="add-submit">Add and index</button>
+          <p class="form-error hidden" id="add-error" role="alert"></p>
+        </form>
+      </section>
+
+      <section class="projects">
+        <h2>Projects</h2>
+        <ul id="project-list" class="project-list"></ul>
+        <p class="muted small" id="no-projects">No projects yet. Add a folder or a Git URL above.</p>
+      </section>
+    </aside>
+
+    <main class="main">
+      <section id="welcome" class="welcome">
+        <h1>Ask your codebase, with citations</h1>
+        <p>Add a Python project on the left: a folder on this computer, or a Git repository URL. CodeGraph parses it,
+          builds a call graph and answers structural questions instantly, citing <code>file:line</code>.</p>
+        <ul class="welcome-list">
+          <li><b>Who calls…</b> / <b>What does … call</b> / <b>What breaks if I change…</b>: answered from the graph, no model needed.</li>
+          <li><b>How does … work</b>: ranked, cited code, or a verified written answer if a model is configured.</li>
+          <li><b>Explore</b> symbols, read source and walk callers and callees with one click.</li>
+          <li><b>Security</b>: secrets and prompt-injection text found in the code.</li>
+        </ul>
+      </section>
+
+      <section id="project-view" class="hidden">
+        <div class="project-head">
+          <div>
+            <h1 id="pv-name"></h1>
+            <div class="pv-meta" id="pv-meta"></div>
+          </div>
+          <div class="pv-actions">
+            <button type="button" class="btn" id="pv-reindex">Re-index</button>
+          </div>
+        </div>
+        <div class="pv-status hidden" id="pv-status"></div>
+
+        <nav class="tabs" role="tablist">
+          <button type="button" class="tab active" data-tab="ask">Ask</button>
+          <button type="button" class="tab" data-tab="explore">Explore</button>
+          <button type="button" class="tab" data-tab="security">Security</button>
+          <button type="button" class="tab" data-tab="overview">Overview</button>
+        </nav>
+
+        <!-- Ask -->
+        <section class="panel" data-panel="ask">
+          <form id="ask-form" class="ask-form">
+            <textarea id="ask-input" rows="3" placeholder="e.g. Who calls Client.send?   What breaks if I change parse_config?   How does authentication work?"></textarea>
+            <div class="ask-row">
+              <div class="examples" id="ask-examples"></div>
+              <div class="ask-controls">
+                <select id="ask-model" title="Model used for explanation questions"></select>
+                <select id="ask-budget" title="Evidence token budget">
+                  <option value="3000">3k tokens</option>
+                  <option value="6000" selected>6k tokens</option>
+                  <option value="12000">12k tokens</option>
+                </select>
+                <button type="submit" class="btn primary" id="ask-submit">Ask</button>
+              </div>
+            </div>
+          </form>
+          <div id="ask-result"></div>
+        </section>
+
+        <!-- Explore -->
+        <section class="panel hidden" data-panel="explore">
+          <form id="explore-form" class="search-row">
+            <input id="explore-input" type="text" placeholder="Search symbols: a name (Client.send) or words (retry redirect)" spellcheck="false">
+            <button type="submit" class="btn primary">Search</button>
+          </form>
+          <div class="explore-grid">
+            <ul id="explore-results" class="result-list"></ul>
+            <div id="symbol-detail" class="symbol-detail">
+              <p class="muted">Search, or click any symbol or citation, to see its source, callers, callees and impact.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Security -->
+        <section class="panel hidden" data-panel="security">
+          <p class="muted">Found at index time. Secrets are redacted before storage; lines with suspected prompt injection are withheld from
+            everything a model or agent reads.</p>
+          <div id="findings"></div>
+        </section>
+
+        <!-- Overview -->
+        <section class="panel hidden" data-panel="overview">
+          <div id="overview"></div>
+        </section>
+      </section>
+    </main>
+  </div>
+  <div id="toast" class="toast hidden" role="status"></div>
+</body>
+</html>

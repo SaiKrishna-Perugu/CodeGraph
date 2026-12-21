@@ -23,7 +23,42 @@ deterministic verifier checks every symbol the answer names.
 | 6 · Packaging | FastAPI service (API keys → tenants, spend caps, OpenTelemetry), Dockerfile + Compose with Jaeger, CI that builds the image and smoke-tests it; held-out retrieval benchmark on Starlette |
 | Measured with Gemini | Answers: 0 invented symbols in 65 questions (CodeGraph and chunk RAG tied); red team: attack success 4.3% → 0% with the shield (280 cases per setting); routing: a learned router cuts cost 59% at 95.4% acceptable answers (65 questions incl. 30 hard ones). Total spend $10.85 ([details](https://github.com/SaiKrishna-Perugu/CodeGraph/blob/main/docs/RESULTS.md#model-backed-measurements-gemini-on-vertex-ai)) |
 | Graph accuracy | Runtime traces of httpx's test suite (2,971 real edges): precision ≥ 93.5%, recall 52.2%, 86.0% on explicit calls; 82% of misses are implicit protocol/property calls ([details](https://github.com/SaiKrishna-Perugu/CodeGraph/blob/main/docs/RESULTS.md#graph-accuracy-against-runtime-traces-httpx)) |
+| Web UI | `codegraph ui`: add projects by folder path or Git URL; Ask, Explore, Security and Overview in the browser |
 | Next | Model implicit calls (`with`, `[]`, properties) as edges; PyPI publish; demo video |
+
+## Web UI
+
+```bash
+codegraph ui          # opens http://127.0.0.1:8000
+```
+
+Add a project by **local folder path** or **Git repository URL** (optional branch). CodeGraph clones it
+(shallow), indexes it in the background with live status, and gives you:
+
+| Tab | What you can do |
+|---|---|
+| **Ask** | Who calls / what calls / what breaks / how does X work, with clickable `file:line` citations, the evidence sent to the model, and a verification badge. Pick "No model" or any configured model (Gemini via `.env`, Claude via `ANTHROPIC_API_KEY`). |
+| **Explore** | Search symbols, read numbered source, walk callers, callees and impact with one click. |
+| **Security** | Secrets and prompt-injection text found at index time (values masked). |
+| **Overview** | Files, symbols, call sites and how each call site was resolved. |
+
+**Re-index** picks up changes: for Git projects it fetches the latest commit, for folders it re-parses only
+changed files. Projects, indexes and clones live in `~/.codegraph` (set `CODEGRAPH_HOME` to move them);
+removing a folder project deletes only its index, never your files.
+
+![Ask: impact analysis answered from the call graph](https://github.com/SaiKrishna-Perugu/CodeGraph/blob/main/docs/images/ui-ask.png?raw=true)
+
+<details><summary>More screenshots</summary>
+
+![Explore: source, callers, callees and impact](https://github.com/SaiKrishna-Perugu/CodeGraph/blob/main/docs/images/ui-explore.png?raw=true)
+![Overview: index statistics and call resolution](https://github.com/SaiKrishna-Perugu/CodeGraph/blob/main/docs/images/ui-overview.png?raw=true)
+
+</details>
+
+**Security of the UI.** It binds to `127.0.0.1` and refuses requests addressed to other host names (DNS
+rebinding) or sent without its own header (cross-site requests). Git URLs must be `https://` or `git@`, and
+git runs with the `file` and `ext` transports disabled and prompts off. Repository text is rendered as text,
+never HTML, under a strict Content-Security-Policy. The model list is fixed on the server.
 
 ## Run it with Docker (one command)
 
