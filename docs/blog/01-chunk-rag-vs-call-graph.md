@@ -110,7 +110,7 @@ It changes what the project claims. The advantage is upstream. CodeGraph gets mo
 - **Small question sets.** 35 questions on httpx and 30 on Starlette. The effect is consistent across both repos, but one question moves a number noticeably.
 - **Python only.** The resolver is built for one language. Whether the gap holds for other languages is untested.
 - **Coverage is not precision.** The resolver links 74.8% of internal call sites on httpx and 45.8% on FastAPI. That is coverage. It does not say how many of those edges are correct.
-- **Edge precision is not yet measured.** The runtime-trace evaluator (`codegraph eval-trace`) executes a repo's tests to produce ground truth for graph edges, and it has to run in a container. I have not run it, so I make no claim about per-confidence-label precision or recall.
+- **Edge precision and recall are measured on httpx only.** Precision is 93.5% (a lower bound) and recall is 52.2%, or 86.0% on explicit call expressions. Most of the missed edges are implicit calls, such as protocol methods and property reads, that a graph built from call expressions cannot see.
 - **One model for the answer-quality test.** The tie at zero hallucinations is for `gemini-3.8-flash` with a citation-requiring prompt. A weaker model or a looser prompt might separate the systems.
 
 ## Reproduce it

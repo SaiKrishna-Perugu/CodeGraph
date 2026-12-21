@@ -81,8 +81,50 @@ and defaults transfer to a repository they were never tuned on.
 | httpx | 1,289 | 4,169 | 0.6 s | 0.02 s | 74.8% |
 | FastAPI (incl. docs_src, tests) | 8,723 | 24,792 | 4.9 s | 0.7 s | 45.8% |
 
-Resolution rate is coverage, not precision. Precision and recall come from `codegraph eval-trace`
-(runtime traces), which executes the repo's tests and has to run in a container.
+Resolution rate is coverage, not precision. Precision and recall come from runtime traces:
+
+### Graph accuracy against runtime traces (httpx)
+
+`codegraph eval-trace` ran httpx's own test suite under a call tracer, inside a Docker container
+(python:3.12-slim; the repo and CodeGraph are mounted read-only and copied). Tests excluding those marked
+`network`: **1,411 passed, 1 failed, 1 skipped** (the failure, `test_download`, is a deprecation warning
+turned into an error by httpx's pytest settings). The tracer recorded **2,971 distinct caller → callee
+edges** between httpx/test functions. Reports: `bench/results/eval_trace_httpx.json`,
+`bench/results/eval_trace_httpx_missed_edges.json`.
+
+| Metric | Result |
+|---|---|
+| **Precision** (lower bound: static edges whose caller ran, confirmed at runtime) | **93.5%** |
+| **Recall** (runtime edges found by the static graph) | **52.2%** (1,552 of 2,971) |
+| Recall on calls written as call expressions (excluding protocol methods and properties) | **86.0%** (1,552 of 1,805) |
+
+| Edge confidence label | Edges whose caller ran | Precision (lower bound) |
+|---|---|---|
+| `import` | 880 | **97.3%** |
+| `inferred` (typed local variable) | 356 | **96.9%** |
+| `heuristic` (unique short name) | 81 | 95.1% |
+| `inherited` | 12 | 100% |
+| `exact` (lexical / `self.`) | 331 | **79.1%** |
+
+**Why recall is 52%.** Every one of the 1,419 missed edges was classified:
+
+| Why the static graph missed it | Edges | Share |
+|---|---|---|
+| Protocol method called implicitly (`with`, `[]`, `in`, `len`, `bool`, `==` → dunder methods) | 638 | 45.0% |
+| Property access (`url.raw_path` runs code with no call syntax) | 528 | 37.2% |
+| Other: higher-order calls, `getattr`, callbacks inside library code | 142 | 10.0% |
+| Callbacks or mocks defined in tests and passed as values | 89 | 6.3% |
+| Dynamic dispatch to a subclass override | 22 | 1.6% |
+
+82% of the misses are implicit calls that a graph built from call expressions cannot see by design.
+That is the clearest next feature: model `with`/subscript/`in` statements and property reads as edges,
+using the type hints the resolver already infers.
+
+**Why `exact` is the least precise label.** `self.auth_flow()` inside the base class `Auth` resolves to
+`Auth.auth_flow`, the method on the enclosing class. At runtime, Python dispatches to the subclass
+override (`BasicAuth.auth_flow`), so the base-class edge is never observed. The label means "lexically
+certain", not "the method that runs". Resolving `self.` calls to all overriding subclasses would trade some
+of that precision for recall. Precision here is a lower bound: an edge can be real but unexercised by the tests.
 
 ## Answer pipeline and routing (Phases 2–3): what is verified without a model
 
@@ -281,4 +323,3 @@ set, so it fell back to "always Pro". That is why the hard questions were added.
 | Metric | Command | Needs |
 |---|---|---|
 | vLLM TTFT / throughput | `vllm serve Qwen/Qwen2.5-Coder-7B-Instruct-AWQ` + load test | GPU |
-| Graph edge precision/recall per confidence label | `codegraph eval-trace httpx --yes` | Docker (runs httpx's test suite) |

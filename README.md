@@ -22,7 +22,8 @@ deterministic verifier checks every symbol the answer names.
 | 5 · Red team | 14-attack indirect-injection suite planted into a copy of a repo; measures what reaches the model and MCP clients with the shield off/on (and attack success with `--llm`); output filter for exfiltration links; system-prompt canary; `codegraph scan` → SARIF; reusable GitHub Action. httpx: delivery 85% → 19%, 0 false positives on 11k held-out spans |
 | 6 · Packaging | FastAPI service (API keys → tenants, spend caps, OpenTelemetry), Dockerfile + Compose with Jaeger, CI that builds the image and smoke-tests it; held-out retrieval benchmark on Starlette |
 | Measured with Gemini | Answers: 0 invented symbols in 65 questions (CodeGraph and chunk RAG tied); red team: attack success 4.3% → 0% with the shield (280 cases per setting); routing: a learned router cuts cost 59% at 95.4% acceptable answers (65 questions incl. 30 hard ones). Total spend $10.85 ([details](https://github.com/SaiKrishna-Perugu/CodeGraph/blob/main/docs/RESULTS.md#model-backed-measurements-gemini-on-vertex-ai)) |
-| Next | Graph accuracy via runtime traces (needs Docker), harder routing questions, PyPI release, demo video |
+| Graph accuracy | Runtime traces of httpx's test suite (2,971 real edges): precision ≥ 93.5%, recall 52.2%, 86.0% on explicit calls; 82% of misses are implicit protocol/property calls ([details](https://github.com/SaiKrishna-Perugu/CodeGraph/blob/main/docs/RESULTS.md#graph-accuracy-against-runtime-traces-httpx)) |
+| Next | Model implicit calls (`with`, `[]`, properties) as edges; PyPI publish; demo video |
 
 ## Run it with Docker (one command)
 
