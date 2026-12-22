@@ -20,7 +20,7 @@ import re
 import time
 import urllib.request
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Callable, Protocol
 
 DEFAULT_ANTHROPIC_MODEL = "claude-opus-5-5"
 # Models that accept the server-side refusal fallback parameter (beta).
@@ -49,6 +49,13 @@ class LLM(Protocol):
     def complete(self, system: str, user: str, max_tokens: int = 4000) -> LLMResult: ...
 
 
+def stream_or_complete(llm: LLM, system: str, user: str, on_text: Callable[[str], None] | None) -> LLMResult:
+    """Stream text chunks to `on_text` when the client supports it; otherwise a plain completion."""
+    if on_text is not None and hasattr(llm, "stream"):
+        return llm.stream(system, user, on_text)
+    return llm.complete(system, user)
+
+
 class AnthropicLLM:
     def __init__(self, model: str | None = None, effort: str | None = None) -> None:
         self.model = model or os.environ.get("CODEGRAPH_MODEL", DEFAULT_ANTHROPIC_MODEL)
@@ -65,9 +72,8 @@ class AnthropicLLM:
             self._client = anthropic.Anthropic()
         return self._client
 
-    def complete(self, system: str, user: str, max_tokens: int = 4000) -> LLMResult:
-        t0 = time.perf_counter()
-        kwargs = dict(
+    def _request(self, system: str, user: str, max_tokens: int) -> dict:
+        return dict(
             model=self.model,
             max_tokens=max_tokens,
             cache_control={"type": "ephemeral"},  # caches the static system prompt prefix
@@ -75,10 +81,30 @@ class AnthropicLLM:
             output_config={"effort": self.effort},
             messages=[{"role": "user", "content": user}],
         )
+
+    def stream(self, system: str, user: str, on_text: Callable[[str], None], max_tokens: int = 4000) -> LLMResult:
+        t0 = time.perf_counter()
+        kwargs = self._request(system, user, max_tokens)
+        if self.model in _FALLBACK_MODELS:
+            manager = self.client.beta.messages.stream(betas=[_FALLBACK_BETA], fallbacks="default", **kwargs)
+        else:
+            manager = self.client.messages.stream(**kwargs)
+        with manager as events:  # leaving the block early (on_text raised) closes the connection
+            for text in events.text_stream:
+                on_text(text)
+            return self._result(events.get_final_message(), t0)
+
+    def complete(self, system: str, user: str, max_tokens: int = 4000) -> LLMResult:
+        t0 = time.perf_counter()
+        kwargs = self._request(system, user, max_tokens)
         if self.model in _FALLBACK_MODELS:
             resp = self.client.beta.messages.create(betas=[_FALLBACK_BETA], fallbacks="default", **kwargs)
         else:
             resp = self.client.messages.create(**kwargs)
+        return self._result(resp, t0)
+
+    @staticmethod
+    def _result(resp, t0: float) -> LLMResult:
         if resp.stop_reason == "refusal":
             details = getattr(resp, "stop_details", None)
             raise LLMRefusal(f"model declined: {getattr(details, 'category', None)}")
@@ -236,6 +262,9 @@ def load_dotenv(path: str = ".env") -> list[str]:
     return loaded
 
 
+_RETRYABLE = (429, 500, 502, 503, 504)
+
+
 class GeminiLLM:
     """Gemini via the official google-genai SDK. Retries 429/5xx with exponential backoff."""
 
@@ -254,31 +283,61 @@ class GeminiLLM:
             self._client = make_gemini_client()
         return self._client
 
-    def complete(self, system: str, user: str, max_tokens: int = 4000) -> LLMResult:
-        from google.genai import errors, types
+    def _config(self, system: str, max_tokens: int):
+        from google.genai import types
 
-        config = types.GenerateContentConfig(
+        return types.GenerateContentConfig(
             system_instruction=system,
             # Thinking tokens share the output budget on thinking models: leave room for both.
             max_output_tokens=max(max_tokens, 8192),
             **({"temperature": self.temperature} if self.temperature is not None else {}),
         )
+
+    def stream(self, system: str, user: str, on_text: Callable[[str], None], max_tokens: int = 4000) -> LLMResult:
+        from google.genai import errors
+
+        config = self._config(system, max_tokens)
+        t0 = time.perf_counter()
+        for attempt in range(self.max_retries + 1):
+            parts: list[str] = []
+            finish, usage = "", None
+            try:
+                chunks = self.client.models.generate_content_stream(model=self.model, contents=user, config=config)
+                for chunk in chunks:
+                    cand = (chunk.candidates or [None])[0]
+                    finish = str(getattr(cand, "finish_reason", "") or "") or finish
+                    usage = chunk.usage_metadata or usage  # cumulative: the last chunk has the totals
+                    if chunk.text:
+                        parts.append(chunk.text)
+                        on_text(chunk.text)
+                break
+            except errors.APIError as exc:
+                # Once text has been shown, a retry would restart the answer: surface the error instead.
+                if parts or exc.code not in _RETRYABLE or attempt == self.max_retries:
+                    raise
+                time.sleep(min(60.0, 2.0 ** attempt + 1.0))
+        return self._result("".join(parts), finish, usage, t0)
+
+    def complete(self, system: str, user: str, max_tokens: int = 4000) -> LLMResult:
+        from google.genai import errors
+
+        config = self._config(system, max_tokens)
         t0 = time.perf_counter()
         for attempt in range(self.max_retries + 1):
             try:
                 resp = self.client.models.generate_content(model=self.model, contents=user, config=config)
                 break
             except errors.APIError as exc:
-                retryable = exc.code in (429, 500, 502, 503, 504)
-                if not retryable or attempt == self.max_retries:
+                if exc.code not in _RETRYABLE or attempt == self.max_retries:
                     raise
                 time.sleep(min(60.0, 2.0 ** attempt + 1.0))
         cand = (resp.candidates or [None])[0]
         finish = str(getattr(cand, "finish_reason", "") or "")
-        text = resp.text or ""
+        return self._result(resp.text or "", finish, resp.usage_metadata, t0)
+
+    def _result(self, text: str, finish: str, u, t0: float) -> LLMResult:
         if not text and any(s in finish for s in ("SAFETY", "PROHIBITED", "BLOCKLIST", "SPII")):
             raise LLMRefusal(f"Gemini blocked the response ({finish})")
-        u = resp.usage_metadata
         out_tokens = (getattr(u, "candidates_token_count", 0) or 0) + (getattr(u, "thoughts_token_count", 0) or 0)
         return LLMResult(
             text=text,

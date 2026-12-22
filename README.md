@@ -33,12 +33,12 @@ codegraph ui          # opens http://127.0.0.1:8000
 ```
 
 Add a project by **local folder path** or **Git repository URL** (optional branch). CodeGraph clones it
-(shallow), indexes it in the background with live status, and gives you:
+(shallow), indexes it in the background with live progress, and gives you:
 
 | Tab | What you can do |
 |---|---|
-| **Ask** | Who calls / what calls / what breaks / how does X work, with clickable `file:line` citations, the evidence sent to the model, and a verification badge. Pick "No model" or any configured model (Gemini via `.env`, Claude via `ANTHROPIC_API_KEY`). |
-| **Explore** | Search symbols, read numbered source, walk callers, callees and impact with one click. |
+| **Ask** | Who calls / what calls / what breaks / how does X work, with clickable `file:line` citations, the evidence sent to the model, and a verification badge. Model answers appear as they are written, and **Stop** ends them. Pick "No model" or any configured model (Gemini via `.env`, Claude via `ANTHROPIC_API_KEY`). |
+| **Explore** | Search symbols and see each one on a **call map**: callers come in on the left, callees go out on the right, dashed lines are best guesses. Click a stop to move there, or open the source, callers, callees and impact. |
 | **Security** | Secrets and prompt-injection text found at index time (values masked). |
 | **Overview** | Files, symbols, call sites and how each call site was resolved. |
 
@@ -51,14 +51,25 @@ files, so `.env` files and logs are never read.
 changed files. Projects, indexes and clones live in `~/.codegraph` (set `CODEGRAPH_HOME` to move them);
 removing a folder project deletes only its index, never your files.
 
-![Ask: impact analysis answered from the call graph](https://github.com/SaiKrishna-Perugu/CodeGraph/blob/main/docs/images/ui-ask.png?raw=true)
+![Explore: the call map of Client.send in httpx](https://github.com/SaiKrishna-Perugu/CodeGraph/blob/main/docs/images/ui-explore.png?raw=true)
 
 <details><summary>More screenshots</summary>
 
-![Explore: source, callers, callees and impact](https://github.com/SaiKrishna-Perugu/CodeGraph/blob/main/docs/images/ui-explore.png?raw=true)
+![Ask: impact analysis answered from the call graph](https://github.com/SaiKrishna-Perugu/CodeGraph/blob/main/docs/images/ui-ask.png?raw=true)
 ![Overview: index statistics and call resolution](https://github.com/SaiKrishna-Perugu/CodeGraph/blob/main/docs/images/ui-overview.png?raw=true)
 
 </details>
+
+**Live updates** use Server-Sent Events, with no polling and no extra dependency:
+
+| Stream | Events |
+|---|---|
+| `GET /api/events` | `projects`: the project list, sent on every status change and while files are parsed |
+| `POST /api/projects/{id}/ask/stream` | `stage`, `evidence`, `draft`, then one `answer` or `error` |
+
+A `draft` is unverified, and the page says so. The output filter runs on every draft and holds back unfinished
+words, links and images, so text that the final filter would remove is not shown first. When the answer is complete its code
+names are checked and it replaces the draft. Closing the stream also stops the model call.
 
 **Security of the UI.** It binds to `127.0.0.1` and refuses requests addressed to other host names (DNS
 rebinding) or sent without its own header (cross-site requests). Git URLs must be `https://` or `git@`, and

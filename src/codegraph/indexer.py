@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -51,7 +51,8 @@ class IndexReport:
 
 
 def index_repo(
-    repo: str | Path, store: Store, full: bool = False, scan_injection_enabled: bool = True, exclude: Iterable[str] = ()
+    repo: str | Path, store: Store, full: bool = False, scan_injection_enabled: bool = True, exclude: Iterable[str] = (),
+    progress: Callable[[int, int], None] | None = None,  # (files parsed, files to parse)
 ) -> IndexReport:
     """Index `repo` into `store`, following .gitignore and leaving out the folders in `exclude`.
 
@@ -102,7 +103,9 @@ def index_repo(
 
     parser = PythonParser()
     fresh = report.added + report.changed
-    for rel in fresh:
+    for n, rel in enumerate(fresh):
+        if progress is not None:
+            progress(n, len(fresh))
         sha, data = current[rel]
         pf = parser.parse(rel, data)
         text = data.decode("utf-8", "replace")

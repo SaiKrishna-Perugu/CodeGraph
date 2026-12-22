@@ -105,6 +105,8 @@ class ProjectRegistry:
         self._threads: dict[str, threading.Thread] = {}
         self._git = git_runner or run_git
         self._projects: dict[str, Project] = {}
+        self._progress: dict[str, tuple[int, int]] = {}  # live only, never persisted
+        self.version = 0  # changes whenever snapshot() would: the event stream watches it
         if self.path.exists():
             for d in json.loads(self.path.read_text(encoding="utf-8")):
                 p = Project(**d)
@@ -119,6 +121,7 @@ class ProjectRegistry:
             tmp = self.path.with_suffix(".tmp")
             tmp.write_text(json.dumps([asdict(p) for p in self._projects.values()], indent=1), encoding="utf-8")
             tmp.replace(self.path)
+            self.version += 1
 
     def _update(self, pid: str, **changes) -> Project:
         with self._lock:
@@ -133,6 +136,19 @@ class ProjectRegistry:
     def list(self) -> list[Project]:
         with self._lock:
             return sorted(self._projects.values(), key=lambda p: p.created_at)
+
+    def snapshot(self) -> list[dict]:
+        with self._lock:
+            rows = [p.public() for p in self.list()]
+            for r in rows:
+                done, total = self._progress.get(r["id"], (0, 0))
+                r["progress"] = {"done": done, "total": total} if total else None
+            return rows
+
+    def _set_progress(self, pid: str, done: int, total: int) -> None:
+        with self._lock:
+            self._progress[pid] = (done, total)
+            self.version += 1
 
     def get(self, pid: str) -> Project | None:
         with self._lock:
@@ -237,7 +253,8 @@ class ProjectRegistry:
                 self._update(pid, commit=commit)
             self._update(pid, status="indexing", message="Parsing and building the call graph")
             with Store(p.db) as store:
-                report = index_repo(p.root, store, exclude=p.exclude)
+                report = index_repo(p.root, store, exclude=p.exclude, progress=lambda n, m: self._set_progress(pid, n, m))
+                self._progress.pop(pid, None)
                 if p.embed:
                     self._update(pid, status="embedding", message="Embedding symbol cards (first run downloads the model)")
                     _embed(store)
@@ -254,6 +271,7 @@ class ProjectRegistry:
                         f"{len(report.deleted)} deleted, {report.unchanged} unchanged{notes}",
             )
         except Exception as exc:  # noqa: BLE001 - every failure becomes a visible project status
+            self._progress.pop(pid, None)
             self._update(pid, status="error", message=_friendly(exc))
 
 

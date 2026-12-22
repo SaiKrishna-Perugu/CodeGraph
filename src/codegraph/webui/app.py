@@ -10,13 +10,18 @@ orders from the person at this machine):
 * state-changing requests must carry the `X-CodeGraph-UI: 1` header, which a cross-site page cannot
   send without a CORS preflight this server never approves (blocks CSRF);
 * the model used by /ask is chosen from a server-side allowlist, never an arbitrary URL from the page;
+* live updates use Server-Sent Events: GET /api/events (projects) and POST .../ask/stream (answers);
 * repository text is returned as data; the bundled page renders it with textContent, never as HTML.
 """
 
 from __future__ import annotations
 
+import asyncio
+import json
 import os
 import threading
+import time
+from collections.abc import AsyncIterator, Callable
 from dataclasses import asdict
 from pathlib import Path
 from typing import Literal
@@ -87,12 +92,74 @@ class _ProjectState:
         self.qa = CodeGraphQA(self.store, get_embedder(self.store.get_meta("embed_model")), None)
 
     def close(self) -> None:
-        self.store.close()
+        with self.lock:  # let a running query or answer finish first
+            self.store.close()
+
+
+class _Cancelled(Exception):
+    """The browser went away or pressed Stop."""
+
+
+SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+HEARTBEAT_S = 15.0
+
+
+def sse(event: str, data) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+async def project_events(reg: ProjectRegistry, poll_s: float = 0.2) -> AsyncIterator[str]:
+    """The full project list, now and after every change. Indexing progress is coalesced to one event per tick."""
+    seen, last = None, time.monotonic()
+    while True:
+        version = reg.version
+        if version != seen:
+            seen, last = version, time.monotonic()
+            yield sse("projects", reg.snapshot())
+        elif time.monotonic() - last > HEARTBEAT_S:
+            last = time.monotonic()
+            yield ": keep-alive\n\n"
+        await asyncio.sleep(poll_s)
+
+
+async def answer_events(work: Callable[[Callable[[str, dict], None]], None]) -> AsyncIterator[str]:
+    """Run `work(emit)` on a thread and yield what it emits. Closing the stream makes the next emit raise."""
+    loop, queue, cancelled = asyncio.get_running_loop(), asyncio.Queue(), threading.Event()
+
+    def emit(kind: str, data: dict) -> None:
+        if cancelled.is_set():
+            raise _Cancelled
+        loop.call_soon_threadsafe(queue.put_nowait, (kind, data))
+
+    def run() -> None:
+        try:
+            work(emit)
+            emit("done", {})
+        except _Cancelled:
+            pass
+        except Exception as exc:  # noqa: BLE001 - never leave the page waiting
+            if not loop.is_closed():  # closed: the server is shutting down
+                loop.call_soon_threadsafe(queue.put_nowait, ("error", {"detail": f"{type(exc).__name__}: {exc}"}))
+                loop.call_soon_threadsafe(queue.put_nowait, ("done", {}))
+
+    threading.Thread(target=run, name="codegraph-ask", daemon=True).start()
+    try:
+        while True:
+            try:
+                kind, data = await asyncio.wait_for(queue.get(), HEARTBEAT_S)
+            except TimeoutError:
+                yield ": keep-alive\n\n"
+                continue
+            if kind == "done":
+                return
+            yield sse(kind, data)
+    finally:
+        cancelled.set()
 
 
 def create_ui_app(home: Path | None = None, registry: ProjectRegistry | None = None):
     from fastapi import Depends, FastAPI, HTTPException, Request
-    from fastapi.responses import FileResponse, JSONResponse
+    from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
     from fastapi.staticfiles import StaticFiles
 
     reg = registry or ProjectRegistry(home)
@@ -116,17 +183,24 @@ def create_ui_app(home: Path | None = None, registry: ProjectRegistry | None = N
         return response
 
     def ready_state(pid: str) -> _ProjectState:
+        return open_state(pid, pid)
+
+    def ask_state(pid: str) -> _ProjectState:
+        # Its own connection and lock: a model answer takes seconds, and browsing must not wait for it.
+        return open_state(pid, f"{pid}:ask")
+
+    def open_state(pid: str, key: str) -> _ProjectState:
         p = reg.get(pid)
         if p is None:
             raise HTTPException(404, "Unknown project")
         if p.status != "ready" and p.generation == 0:
             raise HTTPException(409, f"Project is {p.status}: {p.message}")
         with states_lock:
-            st = states.get(pid)
+            st = states.get(key)
             if st is None or st.generation != p.generation:
                 if st is not None:
-                    st.close()
-                st = states[pid] = _ProjectState(p.db, p.generation)
+                    threading.Thread(target=st.close, daemon=True).start()
+                st = states[key] = _ProjectState(p.db, p.generation)
             return st
 
     def resolve(st: _ProjectState, name: str) -> str:
@@ -156,7 +230,11 @@ def create_ui_app(home: Path | None = None, registry: ProjectRegistry | None = N
 
     @app.get("/api/projects")
     def list_projects() -> list[dict]:
-        return [p.public() for p in reg.list()]
+        return reg.snapshot()
+
+    @app.get("/api/events")
+    async def events() -> StreamingResponse:
+        return StreamingResponse(project_events(reg), media_type="text/event-stream", headers=SSE_HEADERS)
 
     @app.post("/api/projects", status_code=201)
     def add_project(body: NewProject) -> dict:
@@ -194,9 +272,15 @@ def create_ui_app(home: Path | None = None, registry: ProjectRegistry | None = N
         if reg.busy(pid):
             raise HTTPException(409, "Wait for indexing to finish before removing the project.")
         with states_lock:
-            st = states.pop(pid, None)
-            if st is not None:
+            open_states = [states[k] for k in (pid, f"{pid}:ask") if k in states]
+            for st in open_states:
+                if not st.lock.acquire(timeout=2):
+                    raise HTTPException(409, "An answer is still being written for this project. Stop it first.")
+                st.lock.release()
+            for st in open_states:
                 st.close()
+            states.pop(pid, None)
+            states.pop(f"{pid}:ask", None)
         try:
             reg.remove(pid)
         except KeyError as exc:
@@ -244,25 +328,44 @@ def create_ui_app(home: Path | None = None, registry: ProjectRegistry | None = N
         with st.lock:
             return st.q.findings()
 
-    @app.post("/api/projects/{pid}/ask")
-    def ask(pid: str, body: AskBody, st: _ProjectState = Depends(ready_state)) -> dict:
-        allowed = {m["id"] for m in available_models()}
-        if body.llm not in allowed:
-            raise HTTPException(400, "That model is not configured on this machine.")
+    def answer(st: _ProjectState, body: AskBody, on_event=None) -> dict:
         from codegraph.answer.llm import LLMRefusal, get_llm
 
         with st.lock:
-            st.qa.llm = None if body.llm == "none" else get_llm(body.llm)
-            st.qa.budget_tokens = body.budget_tokens
             try:
-                ans = st.qa.ask(body.question)
+                st.qa.llm = None if body.llm == "none" else get_llm(body.llm)
+                st.qa.budget_tokens = body.budget_tokens
+                return st.qa.ask(body.question, on_event).as_dict()
+            except _Cancelled:
+                raise
             except LLMRefusal as exc:
                 raise HTTPException(422, f"The model declined: {exc}") from exc
             except Exception as exc:  # noqa: BLE001 - surface provider/auth errors to the user
                 raise HTTPException(502, f"{type(exc).__name__}: {exc}") from exc
             finally:
                 st.qa.llm = None
-        return ans.as_dict()
+
+    def check_model(body: AskBody) -> None:
+        if body.llm not in {m["id"] for m in available_models()}:
+            raise HTTPException(400, "That model is not configured on this machine.")
+
+    @app.post("/api/projects/{pid}/ask")
+    def ask(body: AskBody, st: _ProjectState = Depends(ask_state)) -> dict:
+        check_model(body)
+        return answer(st, body)
+
+    @app.post("/api/projects/{pid}/ask/stream")
+    async def ask_stream(body: AskBody, st: _ProjectState = Depends(ask_state)) -> StreamingResponse:
+        """Server-Sent Events: stage, evidence and draft while working, then one `answer` or `error`."""
+        check_model(body)
+
+        def work(emit) -> None:
+            try:
+                emit("answer", answer(st, body, emit))
+            except HTTPException as exc:
+                emit("error", {"detail": exc.detail})
+
+        return StreamingResponse(answer_events(work), media_type="text/event-stream", headers=SSE_HEADERS)
 
     return app
 
@@ -270,4 +373,5 @@ def create_ui_app(home: Path | None = None, registry: ProjectRegistry | None = N
 def serve_ui(host: str = "127.0.0.1", port: int = 8000, home: Path | None = None) -> None:
     import uvicorn
 
-    uvicorn.run(create_ui_app(home), host=host, port=port)
+    # Event streams stay open for as long as a tab does: do not let them hold up Ctrl+C.
+    uvicorn.run(create_ui_app(home), host=host, port=port, timeout_graceful_shutdown=1)

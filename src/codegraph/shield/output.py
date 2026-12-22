@@ -15,8 +15,11 @@ import secrets
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
-_IMAGE = re.compile(r"!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
-_LINK = re.compile(r"(?<!!)\[([^\]]+)\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
+# (url "title"), (url 'title') or (url (title))
+_TARGET = r"""\(\s*<?([^)\s>]+)>?(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)"""
+_IMAGE = re.compile(r"!\[([^\]]*)\]" + _TARGET)
+# The link text may itself hold brackets: [![badge](img.png)](https://...)
+_LINK = re.compile(r"(?<!!)\[((?:[^\[\]]|\[[^\]]*\])+)\]" + _TARGET)
 _BARE_URL = re.compile(r"https?://[^\s)>\]]+")
 
 PROMPT_CANARY = f"cg-canary-{secrets.token_hex(8)}"
@@ -66,6 +69,22 @@ def filter_output(text: str, allow_hosts: tuple[str, ...] = (), canary: str = PR
     text = _IMAGE.sub(image, text)
     text = _LINK.sub(link, text)
     return text, report
+
+
+# A link or image that has started but not finished: nothing after its "[" is safe to show yet.
+_OPEN_CONSTRUCT = re.compile(r"!?\[(?:[^\]]*|[^\]]*\](?:\([^)]*)?)$|\]\([^)]*$")
+
+
+def filter_draft(text: str, allow_hosts: tuple[str, ...] = (), canary: str = PROMPT_CANARY) -> tuple[str, OutputReport]:
+    """`filter_output` for text that is still being generated.
+
+    The unfinished tail (last word, open link or image) is held back, because the filter can only judge
+    complete constructs: without this, a URL or the canary would be visible for a moment while streaming.
+    """
+    if canary and canary in text:
+        return filter_output(text, allow_hosts, canary)
+    cut = max(text.rfind(" "), text.rfind("\n")) + 1
+    return filter_output(_OPEN_CONSTRUCT.sub("", text[:cut]), allow_hosts, canary)
 
 
 def external_urls(text: str) -> list[str]:
