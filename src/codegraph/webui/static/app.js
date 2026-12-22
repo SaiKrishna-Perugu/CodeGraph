@@ -9,9 +9,11 @@ const state = {
   tab: "ask",
   models: [],
   evidence: [],
-  pollTimer: null,
   preview: null,
   lastGeneration: {},
+  projectsKey: "",
+  events: null,
+  asking: null,
 };
 
 // ---- helpers ----------------------------------------------------------------------------------
@@ -65,8 +67,8 @@ function toast(msg, isErr = false) {
 
 const BUSY = new Set(["queued", "cloning", "updating", "indexing", "embedding"]);
 function statusPill(p) {
-  if (BUSY.has(p.status)) return el("span", { class: "pill busy" }, el("span", { class: "spinner" }), p.status);
-  if (p.status === "ready") return el("span", { class: "pill ready", text: "ready" });
+  if (BUSY.has(p.status)) return el("span", { class: "pill busy", text: p.status });
+  if (p.status === "ready") return null;
   if (p.status === "error") return el("span", { class: "pill error", text: "error" });
   return el("span", { class: "pill neutral", text: p.status });
 }
@@ -83,16 +85,74 @@ const current = () => state.projects.find((p) => p.id === state.selected) || nul
 
 // ---- projects ---------------------------------------------------------------------------------
 async function loadProjects() {
-  try { state.projects = await api("/api/projects"); } catch (e) { toast(e.message, true); return; }
-  if (state.selected && !current()) state.selected = null;
-  renderProjects();
-  renderProjectView();
-  schedulePoll();
+  try { applyProjects(await api("/api/projects"), true); } catch (e) { toast(e.message, true); }
 }
 
-function schedulePoll() {
-  clearTimeout(state.pollTimer);
-  if (state.projects.some((p) => BUSY.has(p.status))) state.pollTimer = setTimeout(loadProjects, 1500);
+// Progress ticks arrive several times a second: only touch the progress bars for those, so buttons
+// under the pointer are not rebuilt while someone is clicking them.
+function applyProjects(projects, force = false) {
+  state.projects = projects;
+  if (state.selected && !current()) state.selected = null;
+  const key = JSON.stringify(projects.map((p) => ({ ...p, progress: null })));
+  if (force || key !== state.projectsKey) {
+    state.projectsKey = key;
+    renderProjects();
+    renderProjectView();
+  }
+  document.querySelectorAll("progress[data-project]").forEach((bar) => {
+    const p = projects.find((x) => x.id === bar.dataset.project);
+    if (p && p.progress) { bar.max = p.progress.total; bar.value = p.progress.done; }
+    else if (p && BUSY.has(p.status)) bar.removeAttribute("value");
+  });
+  const p = current();
+  const count = $("#pv-progress");
+  if (count) count.textContent = p && p.progress ? `${fmt(p.progress.done)} of ${fmt(p.progress.total)} files` : "";
+}
+
+// ---- live updates (Server-Sent Events) ----------------------------------------------------------
+// Browsers allow six connections per host, so hidden tabs give theirs back and reconnect when shown.
+function connectEvents() {
+  if (state.events || document.hidden) return;
+  const es = state.events = new EventSource("/api/events");
+  const live = (on, text) => { $("#live").classList.toggle("on", on); $("#live").textContent = text; };
+  es.addEventListener("open", () => live(true, "Live"));
+  es.addEventListener("projects", (ev) => applyProjects(JSON.parse(ev.data)));
+  es.addEventListener("error", () => {
+    live(false, "Reconnecting");
+    if (es.readyState === EventSource.CLOSED) { state.events = null; setTimeout(connectEvents, 3000); }
+  });
+}
+function onVisibility() {
+  if (document.hidden) { if (state.events) state.events.close(); state.events = null; }
+  else connectEvents();
+}
+
+// POST a JSON body and read the reply as Server-Sent Events (EventSource can only GET).
+async function streamEvents(path, body, signal, onEvent) {
+  const res = await fetch(path, { method: "POST", signal, body: JSON.stringify(body),
+    headers: { "X-CodeGraph-UI": "1", "Content-Type": "application/json" } });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new Error(data && typeof data.detail === "string" ? data.detail : `Request failed (${res.status})`);
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    buffer += value;
+    let end;
+    while ((end = buffer.indexOf("\n\n")) >= 0) {
+      const block = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      let event = "message", data = "";
+      for (const line of block.split("\n")) {
+        if (line.startsWith("event: ")) event = line.slice(7);
+        else if (line.startsWith("data: ")) data += line.slice(6);
+      }
+      if (data) onEvent(event, JSON.parse(data));
+    }
+  }
 }
 
 function renderProjects() {
@@ -106,16 +166,19 @@ function renderProjects() {
       el("button", { type: "button", class: "btn small danger", disabled: BUSY.has(p.status), text: "Remove",
         onclick: (ev) => { ev.stopPropagation(); removeProject(p); } }));
     list.append(el("li", { class: "project-item" + (p.id === state.selected ? " selected" : ""), onclick: () => select(p.id) },
-      el("div", { class: "pi-top" }, el("span", { class: "pi-name", text: p.name, title: p.name }), statusPill(p)),
+      el("span", { class: "station " + (BUSY.has(p.status) ? "busy" : p.status), title: p.status }),
+      el("div", { class: "pi-top" }, el("button", { type: "button", class: "pi-name", text: p.name, title: p.name }), statusPill(p)),
       el("div", { class: "pi-loc", title: p.location },
-        (p.source_type === "git" ? "Git · " : "Folder · ") + p.location + (p.branch ? ` @ ${p.branch}` : "")),
+        p.location + (p.branch ? ` @ ${p.branch}` : "")),
       p.message ? el("div", { class: "pi-msg" + (isErr ? " err" : ""), text: p.message }) : null,
+      BUSY.has(p.status) ? el("progress", { "data-project": p.id, "aria-label": `Indexing ${p.name}` }) : null,
       actions));
   }
 }
 
 function select(id) {
   state.preview = null;
+  if (state.asking) state.asking.abort();
   state.selected = id;
   localStorage.setItem("cg.selected", id);
   clear($("#ask-result"));
@@ -270,13 +333,15 @@ function renderProjectView(force = false) {
 
   const st = $("#pv-status");
   if (BUSY.has(p.status) || p.status === "error") {
-    put(clear(st), BUSY.has(p.status) ? el("span", { class: "spinner" }) : null,
-      el("span", { text: `${p.status}${p.message ? ": " + p.message : ""}` }));
+    put(clear(st), el("div", { class: "row" }, BUSY.has(p.status) ? el("span", { class: "spinner" }) : null,
+      el("span", { text: p.message || p.status }), el("span", { id: "pv-progress" })),
+      BUSY.has(p.status) ? el("progress", { "data-project": p.id, "aria-label": "Indexing progress" }) : null);
     st.className = "pv-status" + (p.status === "error" ? " err" : "");
   } else st.className = "pv-status hidden";
 
   const usable = p.generation > 0;
   document.querySelectorAll(".panel button[type=submit]").forEach((b) => (b.disabled = !usable));
+  if (state.asking) $("#ask-submit").disabled = false;
   const changed = state.lastGeneration[p.id] !== p.generation;
   if (usable && (force || changed)) {
     state.lastGeneration[p.id] = p.generation;
@@ -322,52 +387,96 @@ async function renderExamples(p) {
   }
 }
 
+const STAGES = ["searching", "writing", "checking"];
+const STAGE_LABELS = { searching: "Finding code", writing: "Writing", checking: "Checking names" };
+
 async function ask(ev) {
   ev.preventDefault();
+  if (state.asking) { state.asking.abort(); return; }  // the button reads "Stop" while an answer is running
   const p = current();
   const question = $("#ask-input").value.trim();
   if (!p || question.length < 3) return;
   const llm = $("#ask-model").value || "none";
   localStorage.setItem("cg.model", llm);
+  const btn = $("#ask-submit");
+  const run = state.asking = new AbortController();
+  btn.textContent = "Stop";
+  btn.classList.add("stop");
+
   const out = clear($("#ask-result"));
-  out.append(el("div", { class: "answer" }, el("div", { class: "answer-body muted" }, el("span", { class: "spinner" }), " Thinking…")));
-  $("#ask-submit").disabled = true;
+  const steps = new Map(STAGES.map((s) => [s, el("li", { text: STAGE_LABELS[s] })]));
+  const route = el("ol", { class: "route", role: "status" }, [...steps.values()]);
+  const body = el("div", { class: "answer-body" });
+  const note = el("span", { class: "pill warn", text: "Draft: names not checked yet" });
+  const draft = el("div", { class: "answer draft hidden" }, el("div", { class: "answer-head" }, note), body);
+  const sources = el("div");
+  if (llm !== "none") out.append(route);
+  out.append(draft, sources);
+  const stage = (name) => {
+    const at = STAGES.indexOf(name);
+    STAGES.forEach((s, i) => { steps.get(s).className = i < at ? "done" : i === at ? "now" : ""; });
+  };
+  let finished = false;
   try {
-    const a = await api(`/api/projects/${p.id}/ask`, { method: "POST", body: { question, llm, budget_tokens: Number($("#ask-budget").value) } });
-    renderAnswer(a);
+    await streamEvents(`/api/projects/${p.id}/ask/stream`,
+      { question, llm, budget_tokens: Number($("#ask-budget").value) }, run.signal, (event, data) => {
+        if (run.signal.aborted) return;
+        if (event === "stage") {
+          if (data.name === "rewriting") {
+            steps.get("writing").textContent = "Rewriting: the draft named code that does not exist";
+            stage("writing");
+          } else stage(data.name);
+        } else if (event === "evidence") {
+          state.evidence = data.evidence;
+          if (llm !== "none") put(clear(sources), evidenceList(data.evidence, true));
+        } else if (event === "draft") {
+          draft.classList.toggle("hidden", !data.text);
+          clear(body).append(renderMarkdown(data.text));
+        } else if (event === "answer") { finished = true; renderAnswer(data); }
+        else if (event === "error") throw new Error(data.detail);
+      });
+    if (!finished) throw new Error("The connection closed before the answer was complete.");
   } catch (e) {
-    clear(out).append(el("div", { class: "answer" }, el("div", { class: "answer-body" }, el("span", { class: "pill error", text: "error" }), " ", e.message)));
+    if (run.signal.aborted) {
+      if (current() === p || (current() && current().id === p.id)) {
+        route.remove();
+        note.textContent = "Stopped: this draft is incomplete and its names were not checked";
+        if (draft.classList.contains("hidden")) put(clear(out), el("p", { class: "muted", text: "Stopped." }));
+      }
+    } else put(clear(out), el("p", { class: "form-error", role: "alert", text: e.message }));
   } finally {
-    $("#ask-submit").disabled = false;
+    if (state.asking === run) state.asking = null;
+    btn.textContent = "Ask";
+    btn.classList.remove("stop");
   }
+}
+
+function evidenceList(evidence, open = false) {
+  if (!evidence.length) return null;
+  return el("details", { class: "evidence", open }, el("summary", { text: `Code used as evidence (${evidence.length})` }),
+    evidence.map((e) => el("div", { class: "ev-item" },
+      el("button", { type: "button", class: "cite", text: e.id, onclick: () => openEvidence(e) }),
+      e.qname.startsWith("(") ? el("span", { class: "muted", text: e.qname }) : symLink(e.qname),
+      el("span", { class: "loc-link", text: e.citation }))));
 }
 
 function renderAnswer(a) {
   state.evidence = a.evidence || [];
-  const routeLabel = { graph: "graph · no model", extractive: "ranked evidence · no model", llm: "model answer", cache: "cached" }[a.route] || a.route;
+  const routeLabel = { graph: "Answered from the call graph", extractive: "Ranked code, no model", llm: "Written by", cache: "Cached answer" }[a.route] || a.route;
   const head = el("div", { class: "answer-head" }, el("span", { class: "pill neutral", text: routeLabel }));
   if (a.model) head.append(el("span", { class: "pill neutral", text: a.model }));
   const v = a.verification;
   if (v) {
     head.append(v.ok
-      ? el("span", { class: "pill ready", text: `verified · ${v.identifiers} names, 0 unknown` })
-      : el("span", { class: "pill warn", text: `${v.unknown.length + v.invalid_citations.length} unverified` }));
+      ? el("span", { class: "pill ready", text: `All ${v.identifiers} code names checked` })
+      : el("span", { class: "pill warn", text: `${v.unknown.length + v.invalid_citations.length} names could not be checked` }));
   }
   const t = a.timings || {};
   if (t.total_s !== undefined) head.append(el("span", { class: "muted small", text: `${(t.total_s * 1000 < 1000 ? Math.round(t.total_s * 1000) + " ms" : t.total_s.toFixed(1) + " s")}` }));
   if (a.usage && a.usage.input_tokens) head.append(el("span", { class: "muted small", text: `${fmt(a.usage.input_tokens)} in / ${fmt(a.usage.output_tokens)} out tokens` }));
 
   const card = el("div", { class: "answer" }, head, el("div", { class: "answer-body" }, renderMarkdown(a.text)));
-  if (state.evidence.length) {
-    const det = el("details", { class: "evidence" }, el("summary", { text: `Evidence sent to the model (${state.evidence.length})` }));
-    for (const e of state.evidence) {
-      det.append(el("div", { class: "ev-item" },
-        el("button", { type: "button", class: "cite", text: e.id, onclick: () => openEvidence(e) }), " ",
-        e.qname.startsWith("(") ? el("span", { class: "muted", text: e.qname }) : symLink(e.qname), " ",
-        el("span", { class: "loc-link", text: e.citation }), " ", el("span", { class: "muted small", text: e.tier })));
-    }
-    card.append(det);
-  }
+  put(card, evidenceList(state.evidence));
   clear($("#ask-result")).append(card);
 }
 
@@ -453,7 +562,7 @@ async function explore(ev) {
     if (!rows.length) list.append(el("li", { class: "muted", text: "No matches." }));
     for (const r of rows.slice(0, 60)) {
       list.append(el("li", { onclick: (e) => { list.querySelectorAll("li").forEach((x) => x.classList.remove("selected")); e.currentTarget.classList.add("selected"); openSymbol(r.qname, false); } },
-        el("div", { class: "rl-name", text: r.qname }), el("div", { class: "rl-loc", text: `${r.kind} · ${r.citation}` })));
+        el("button", { type: "button", class: "rl-name", text: r.qname }), el("div", { class: "rl-loc", text: `${r.kind} · ${r.citation}` })));
     }
   } catch (e) { clear(list).append(el("li", { class: "muted", text: e.message })); }
 }
@@ -486,10 +595,11 @@ function renderSymbol(s) {
     el("div", {}, el("div", { class: "sd-name", text: s.qname }), el("div", { class: "muted small", text: `${s.kind} · ${s.path}:${s.start_line}-${s.end_line}` })),
     el("button", { type: "button", class: "btn small", text: "Ask about it", onclick: () => { switchTab("ask"); $("#ask-input").value = `How does ${s.qname} work and who depends on it?`; $("#ask-input").focus(); } })));
   if (s.signature) box.append(el("div", { class: "sd-sig" }, el("code", { text: s.signature })));
-  if (s.docstring) box.append(el("div", { class: "sd-doc", text: s.docstring.split("\n\n")[0] }));
+  if (s.docstring) box.append(el("div", { class: "sd-doc", text: s.docstring.trim().split(/\r?\n\s*\r?\n/)[0] }));
 
   const views = {
-    source: () => el("pre", { class: "code", text: s.source || "(source unavailable)" }),
+    map: () => symbolMap(s, (name) => show(name)),
+    source: () => (s.source ? codeBlock(s.source) : el("p", { class: "muted", text: "Source unavailable." })),
     callers: () => edgeList(s.callers, "src"),
     callees: () => edgeList(s.callees, "dst"),
     impact: () => {
@@ -498,12 +608,12 @@ function renderSymbol(s) {
         clear(holder);
         holder.append(el("p", { class: "muted small", text: `${r.affected.length} symbol(s) transitively call ${s.qname} (depth ≤ 3)` }));
         if (r.affected.length) holder.append(el("ul", { class: "edge-list" }, r.affected.map((h) =>
-          el("li", {}, el("span", {}, el("span", { class: "depth", text: `d${h.depth}` }), symLink(h.qname)), el("span", { class: "loc-link", text: `${h.path}:${h.start_line}` })))));
+          el("li", {}, el("span", {}, el("span", { class: "depth", text: `${h.depth} away` }), symLink(h.qname)), el("span", { class: "loc-link", text: `${h.path}:${h.start_line}` })))));
       }).catch((e) => { clear(holder).append(el("p", { class: "muted", text: e.message })); });
       return holder;
     },
   };
-  const counts = { source: null, callers: s.callers.length, callees: s.callees.length, impact: null };
+  const counts = { map: null, source: null, callers: s.callers.length, callees: s.callees.length, impact: null };
   const body = el("div");
   const tabs = el("div", { class: "subtabs" });
   const show = (name) => {
@@ -515,7 +625,132 @@ function renderSymbol(s) {
     tabs.append(el("button", { type: "button", class: "subtab", "data-view": name, text: label, onclick: () => show(name) }));
   }
   box.append(tabs, body);
-  show("source");
+  show(s.callers.length + s.callees.length ? "map" : "source");
+}
+
+// ---- symbol map: callers come in on the left, callees go out on the right -----------------------
+const SVG = "http://www.w3.org/2000/svg";
+function svg(tag, attrs = {}, ...children) {
+  const node = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) if (v !== null && v !== undefined) node.setAttribute(k, v);
+  node.append(...children.flat().filter(Boolean));
+  return node;
+}
+const GUESSES = new Set(["inferred", "heuristic"]);
+const shortName = (q, max) => {
+  const s = q.split(".").slice(-2).join(".");
+  return s.length > max ? "…" + s.slice(1 - max) : s;
+};
+
+function stops(edges, field) {
+  const byName = new Map();  // one stop per symbol, however many call sites
+  for (const e of edges) if (!byName.has(e[field])) byName.set(e[field], { qname: e[field], where: e.citation, guess: GUESSES.has(e.confidence) });
+  return [...byName.values()];
+}
+
+function drawMap(box, { qname, callers, callees }, onOpen, onMore) {
+  const MAX = 8, GAP = 46;
+  const width = Math.max(box.clientWidth - 2, 680);
+  const sides = [["in", stops(callers, "src")], ["out", stops(callees, "dst")]];
+  const rows = Math.max(2, ...sides.map(([, list]) => Math.min(list.length, MAX) + (list.length > MAX ? 1 : 0)));
+  const height = rows * GAP + 36, cy = height / 2, cx = width / 2;
+  const chars = Math.floor((width * 0.34 - 40) / 8);
+  const hubName = shortName(qname, 26), hubW = hubName.length * 7.9 + 30;
+  const lines = svg("g"), nodes = svg("g");
+  for (const [side, list] of sides) {
+    const dir = side === "in" ? -1 : 1;
+    const shown = list.slice(0, MAX), extra = list.length - shown.length;
+    const n = shown.length + (extra ? 1 : 0);
+    const x = cx + dir * width * 0.16, edge = cx + dir * hubW / 2;
+    [...shown, ...(extra ? [null] : [])].forEach((stop, i) => {
+      const y = cy + (i - (n - 1) / 2) * GAP;
+      const bend = Math.min(Math.abs(y - cy), Math.abs(x - edge) - 6);
+      // Transit-map geometry: straight, one 45-degree run, straight.
+      const mid = edge + dir * 8, turn = mid + dir * Math.max(bend, 0);
+      const d = side === "in" ? `M${x} ${y}L${turn} ${y}L${mid} ${cy}L${edge} ${cy}` : `M${edge} ${cy}L${mid} ${cy}L${turn} ${y}L${x} ${y}`;
+      lines.append(svg("path", { class: `line ${side}${stop && stop.guess ? " guess" : ""}`, d, pathLength: 1 }));
+      const anchor = side === "in" ? "end" : "start", tx = x + dir * 16;
+      const act = stop ? onOpen && (() => onOpen(stop.qname)) : onMore && (() => onMore(side === "in" ? "callers" : "callees"));
+      const g = svg("g", { class: act ? "stop" : null, role: act ? "button" : null, tabindex: act ? 0 : null },
+        svg("title"), svg("circle", { class: `dot ${side}`, cx: x, cy: y, r: 7 }),
+        svg("text", { x: tx, y: stop && stop.where ? y - 1 : y + 4, "text-anchor": anchor, class: "halo" }),
+        stop && stop.where ? svg("text", { x: tx, y: y + 14, "text-anchor": anchor, class: "where halo" }) : null);
+      const label = stop ? shortName(stop.qname, chars) : `${extra} more`;
+      g.querySelector("title").textContent = stop ? `${stop.qname}${stop.where ? "\n" + stop.where : ""}` : `Show all ${list.length}`;
+      g.querySelectorAll("text")[0].textContent = label;
+      if (stop && stop.where) g.querySelectorAll("text")[1].textContent = stop.where.length > chars * 1.1 ? "…" + stop.where.slice(-Math.floor(chars * 1.1)) : stop.where;
+      if (act) {
+        g.addEventListener("click", act);
+        g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); act(); } });
+      }
+      nodes.append(g);
+    });
+  }
+  const hub = svg("g", { class: "hub" }, svg("rect", { x: cx - hubW / 2, y: cy - 17, width: hubW, height: 34, rx: 17 }),
+    svg("text", { x: cx, y: cy + 4.5, "text-anchor": "middle" }));
+  hub.querySelector("text").textContent = hubName;
+  clear(box).append(svg("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "group", "aria-label": `Call map of ${qname}` }, lines, nodes, hub));
+}
+
+const resizer = new ResizeObserver((entries) => {
+  for (const { target, contentRect } of entries) {
+    const w = Math.round(contentRect.width);
+    if (w && target.drawnWidth !== w) { target.drawnWidth = w; target.draw(); }
+  }
+});
+function mapBox(box, data, onOpen, onMore) {
+  box.draw = () => drawMap(box, data, onOpen, onMore);
+  resizer.observe(box);
+  return box;
+}
+
+function symbolMap(s, showTab) {
+  if (!s.callers.length && !s.callees.length) return el("p", { class: "muted", text: "No calls to or from this symbol were resolved." });
+  return el("div", {}, mapBox(el("div", { class: "map" }), s, openSymbol, showTab),
+    el("p", { class: "map-key" }, el("span", { class: "in", text: "Calls into this" }), el("span", { class: "out", text: "Calls it makes" }),
+      el("span", { class: "guess", text: "Best guess" })));
+}
+
+const DEMO = {
+  qname: "Cart.checkout",
+  callers: [{ src: "api.create_order" }, { src: "jobs.retry_failed" }, { src: "tests.test_checkout", confidence: "inferred" }],
+  callees: [{ dst: "Order.save" }, { dst: "payments.charge" }, { dst: "stock.reserve" }, { dst: "mail.send_receipt", confidence: "inferred" }],
+};
+
+// ---- Python highlighting: numbered lines in, DOM nodes out ----------------------------------------
+const PY_TOKEN = /(#.*)|([rbfuRBFU]{0,2}(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'))|\b(False|None|True|and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)\b|\b(\d[\d_.]*)\b/g;
+function codeBlock(source) {
+  const pre = el("pre", { class: "code" });
+  let quote = null;  // the triple quote we are inside of
+  for (const raw of source.split("\n")) {
+    const [, gutter, code] = raw.match(/^(\s*\d+  )?(.*)$/s);
+    if (gutter) pre.append(el("span", { class: "ln", text: gutter }));
+    let rest = code;
+    while (rest) {
+      if (quote) {
+        const end = rest.indexOf(quote);
+        const stop = end < 0 ? rest.length : end + 3;
+        pre.append(el("span", { class: "str", text: rest.slice(0, stop) }));
+        rest = rest.slice(stop);
+        if (end >= 0) quote = null;
+        continue;
+      }
+      const open = rest.match(/^(?:[^#"']|"(?!"")(?:[^"\\]|\\.)*"|'(?!'')(?:[^'\\]|\\.)*')*?("""|\'\'\')/);
+      const plain = open ? rest.slice(0, open[0].length - 3) : rest;
+      let last = 0;
+      for (const m of plain.matchAll(PY_TOKEN)) {
+        pre.append(plain.slice(last, m.index), el("span", { class: m[1] ? "com" : m[2] ? "str" : m[3] ? "kw" : "num", text: m[0] }));
+        last = m.index + m[0].length;
+      }
+      pre.append(plain.slice(last));
+      if (!open) break;
+      pre.append(el("span", { class: "str", text: open[1] }));
+      quote = open[1];
+      rest = rest.slice(open[0].length);
+    }
+    pre.append("\n");
+  }
+  return pre;
 }
 
 // ---- security & overview ----------------------------------------------------------------------
@@ -532,7 +767,7 @@ async function loadFindings() {
       el("td", {}, el("span", { class: "pill " + (r.category === "secret" ? "warn" : "error"), text: r.category })),
       el("td", { class: "mono", text: r.rule }),
       el("td", { text: r.detail }))));
-    box.append(el("table", { class: "findings" }, el("thead", {}, el("tr", {}, ["Location", "Category", "Rule", "Detail"].map((h) => el("th", { text: h })))), tbody));
+    box.append(el("div", { class: "table-wrap" }, el("table", { class: "findings" }, el("thead", {}, el("tr", {}, ["Location", "Category", "Rule", "Detail"].map((h) => el("th", { text: h })))), tbody)));
   } catch (e) { clear(box).append(el("p", { class: "muted", text: e.message })); }
 }
 
@@ -556,7 +791,7 @@ async function loadOverview() {
       fill.style.width = `${(100 * by[k] / total).toFixed(1)}%`;
       bars.append(el("div", { class: "bar-row" }, el("span", { class: "mono", text: k }), el("div", { class: "bar-track" }, fill), el("span", { class: "muted", text: fmt(by[k]) })));
     }
-    bars.append(el("p", { class: "muted small", text: "Blue labels are resolved edges (strongest first). builtin/external calls have no repository target by definition." }));
+    bars.append(el("p", { class: "muted small", text: "Teal calls were traced to code in this project, most certain first. Built-in and external calls lead outside the project." }));
     box.append(bars);
   } catch (e) { box.append(el("p", { class: "muted", text: e.message })); }
 }
@@ -575,6 +810,9 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#pv-reindex").addEventListener("click", () => current() && reindex(current().id));
   $("#ask-input").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) ask(e); });
   setSource("path");
+  mapBox($("#demo-map"), DEMO);
+  document.addEventListener("visibilitychange", onVisibility);
+  connectEvents();
   // Deep links: /?project=<id>&tab=ask|explore|security|overview&symbol=<qualified name>
   const params = new URLSearchParams(location.search);
   if (params.get("project")) { state.selected = params.get("project"); localStorage.setItem("cg.selected", state.selected); }

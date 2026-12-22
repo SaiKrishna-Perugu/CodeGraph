@@ -4,22 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CodeGraph</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/app.js" defer></script>
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="logo" aria-hidden="true">◆</span>
+      <svg class="logo" viewBox="0 0 30 30" aria-hidden="true">
+        <path class="l-in" d="M3 6h5l7 9"/><path class="l-in" d="M3 24h5l7-9"/><path class="l-out" d="M15 15h12"/><circle cx="15" cy="15" r="4.5"/>
+      </svg>
       <span class="brand-name">CodeGraph</span>
-      <span class="brand-tag">call-graph code intelligence</span>
     </div>
-    <a class="toplink" href="/api/docs" target="_blank" rel="noopener">API</a>
+    <div class="top-right">
+      <span class="live" id="live" role="status">Connecting</span>
+      <a class="toplink" href="/api/docs" target="_blank" rel="noopener">API docs</a>
+    </div>
   </header>
 
   <div class="layout">
     <aside class="sidebar">
-      <section class="card add-card">
+      <section class="add-card">
         <h2>Add a project</h2>
         <div class="segmented" role="tablist">
           <button type="button" class="seg active" data-source="path" role="tab">Local folder</button>
@@ -60,15 +65,11 @@
 
     <main class="main">
       <section id="welcome" class="welcome">
-        <h1>Ask your codebase, with citations</h1>
-        <p>Add a Python project on the left: a folder on this computer, or a Git repository URL. CodeGraph parses it,
-          builds a call graph and answers structural questions instantly, citing <code>file:line</code>.</p>
-        <ul class="welcome-list">
-          <li><b>Who calls…</b> / <b>What does … call</b> / <b>What breaks if I change…</b>: answered from the graph, no model needed.</li>
-          <li><b>How does … work</b>: ranked, cited code, or a verified written answer if a model is configured.</li>
-          <li><b>Explore</b> symbols, read source and walk callers and callees with one click.</li>
-          <li><b>Security</b>: secrets and prompt-injection text found in the code.</li>
-        </ul>
+        <h1>See every route through your code</h1>
+        <p>Add a Python project from a folder on this computer or a Git repository. CodeGraph maps which function calls
+          which, then answers questions about it with exact file and line references.</p>
+        <div class="map" id="demo-map"></div>
+        <p class="map-key"><span class="in">Calls into the function</span><span class="out">Calls it makes</span><span class="guess">Best guess</span></p>
       </section>
 
       <section id="preview" class="preview hidden" aria-live="polite"></section>

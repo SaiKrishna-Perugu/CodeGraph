@@ -13,11 +13,12 @@ from __future__ import annotations
 
 import secrets
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 
 from codegraph.answer.context import Evidence, expand, pack
 from codegraph.answer.intent import Intent, classify
-from codegraph.answer.llm import LLM, LLMResult
+from codegraph.answer.llm import LLM, LLMResult, stream_or_complete
 from codegraph.answer.verify import SymbolIndex, Verification, verify
 from codegraph.queries import GraphQueries
 from codegraph.retrieval.embed import Embedder
@@ -54,9 +55,21 @@ class Answer:
 
     def as_dict(self) -> dict:
         d = asdict(self)
-        d["evidence"] = [{"id": e.id, "qname": e.qname, "citation": e.citation, "tier": e.tier} for e in self.evidence]
+        d["evidence"] = evidence_rows(self.evidence)
         d["verification"] = self.verification.as_dict() if self.verification else None
         return d
+
+
+def evidence_rows(evidence: list[Evidence]) -> list[dict]:
+    return [{"id": e.id, "qname": e.qname, "citation": e.citation, "tier": e.tier} for e in evidence]
+
+
+# on_event(kind, data) reports progress while an answer is produced:
+#   ("stage", {"name": "searching" | "writing" | "checking" | "rewriting"})
+#   ("evidence", {"evidence": [...]})
+#   ("draft", {"text": ...})   the whole filtered draft so far; NOT verified yet, replaced by the final answer
+# An exception raised by the callback aborts the answer (and closes the model stream).
+OnEvent = Callable[[str, dict], None]
 
 
 class CodeGraphQA:
@@ -104,8 +117,8 @@ class CodeGraphQA:
         return self._index
 
     # ---- public -----------------------------------------------------------------------------
-    def ask(self, question: str) -> Answer:
-        ans = self._ask(question)
+    def ask(self, question: str, on_event: OnEvent | None = None) -> Answer:
+        ans = self._ask(question, on_event)
         if self.telemetry is not None or self.otel is not None:
             from codegraph.observe.events import event_from_answer
 
@@ -117,7 +130,8 @@ class CodeGraphQA:
                 self.otel.emit(event)
         return ans
 
-    def _ask(self, question: str) -> Answer:
+    def _ask(self, question: str, on_event: OnEvent | None = None) -> Answer:
+        emit = on_event or (lambda kind, data: None)
         t0 = time.perf_counter()
         intent = classify(question)
         if intent.structural:
@@ -133,11 +147,13 @@ class CodeGraphQA:
             if hit is not None:
                 return self._from_cache(question, hit, t0)
 
+        emit("stage", {"name": "searching"})
         evidence, timings = self.gather(question)
+        emit("evidence", {"evidence": evidence_rows(evidence)})
         if self.llm is None:
             ans = self._extractive(question, evidence)
         else:
-            ans = self._synthesize(question, evidence)
+            ans = self._synthesize(question, evidence, on_event)
         ans.timings.update(timings)
         ans.timings["total_s"] = round(time.perf_counter() - t0, 4)
         # Only verified answers are cached; the entry is tied to the hashes of the files it cites.
@@ -226,8 +242,27 @@ class CodeGraphQA:
         ans.verification = verify(ans.text, evidence, self.symbol_index)
         return ans
 
-    def _synthesize(self, question: str, evidence: list[Evidence]) -> Answer:
+    def _draft_sink(self, on_event: OnEvent | None) -> Callable[[str], None] | None:
+        """Turns model text chunks into filtered "draft" events. The final answer is filtered again as a whole."""
+        if on_event is None:
+            return None
+        from codegraph.shield.output import filter_draft
+
+        raw, shown = "", ""
+
+        def on_text(chunk: str) -> None:
+            nonlocal raw, shown
+            raw += chunk
+            draft = filter_draft(raw, self.allow_hosts)[0] if self.output_filter else raw
+            if draft != shown:
+                shown = draft
+                on_event("draft", {"text": draft})
+
+        return on_text
+
+    def _synthesize(self, question: str, evidence: list[Evidence], on_event: OnEvent | None = None) -> Answer:
         assert self.llm is not None
+        emit = on_event or (lambda kind, data: None)
         evidence_block = "\n\n".join(e.render() for e in evidence)
         if self.spotlight:
             from codegraph.shield.output import PROMPT_CANARY
@@ -248,7 +283,9 @@ class CodeGraphQA:
             decision = self.router.decide(extract_features(question, evidence))
             self.llm.decide = lambda: (decision.tier, decision.reason)
             routing["p_local_ok"] = decision.p_local_ok
-        result = self.llm.complete(system, user)
+        emit("stage", {"name": "writing"})
+        result = stream_or_complete(self.llm, system, user, self._draft_sink(on_event))
+        emit("stage", {"name": "checking"})
         routing.update({k: result.extra.get(k) for k in ("tier", "route_reason", "cost_usd", "fallback_error") if k in result.extra})
         v = verify(result.text, evidence, self.symbol_index)
         usage = _usage(result)
@@ -259,7 +296,8 @@ class CodeGraphQA:
                 f"{', '.join(v.unknown + v.invalid_citations)}. Answer again using only names and evidence IDs "
                 f"that appear above; if the evidence is insufficient, say so."
             )
-            retry = self.llm.complete(system, feedback)
+            emit("stage", {"name": "rewriting"})
+            retry = stream_or_complete(self.llm, system, feedback, self._draft_sink(on_event))
             if "cost_usd" in retry.extra:
                 routing["cost_usd"] = (routing.get("cost_usd") or 0.0) + retry.extra["cost_usd"]
             v2 = verify(retry.text, evidence, self.symbol_index)
