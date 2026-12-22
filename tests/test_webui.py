@@ -145,3 +145,37 @@ def test_registry_survives_restart(tmp_path, sample_repo):
     reg.wait(p.id)
     again = ProjectRegistry(tmp_path / "home")
     assert again.get(p.id).status == "ready" and again.get(p.id).stats["files"] == 4
+
+
+def test_preview_stores_nothing_and_unticked_folders_stay_out(client, sample_repo, tmp_path):
+    (sample_repo / "private").mkdir()
+    (sample_repo / "private" / "p.py").write_text("def hidden():\n    pass\n")
+    (sample_repo / "extra").mkdir()
+    (sample_repo / "extra" / "e.py").write_text("def optional():\n    pass\n")
+    (sample_repo / ".gitignore").write_text("private/\n")
+    assert client.post("/api/preview", json={"path": str(sample_repo)}).status_code == 403  # header required
+    r = client.post("/api/preview", json={"path": str(sample_repo)}, headers=H)
+    assert r.status_code == 200, r.text
+    pv = r.json()
+    assert pv["total"] == 5 and pv["ignored"] == [{"path": "private/", "files": 1}]
+    assert client.get("/api/projects").json() == [] and not list((tmp_path / "home" / "indexes").iterdir())
+    assert client.post("/api/preview", json={"path": str(tmp_path / "nope")}, headers=H).status_code == 400
+
+    body = {"source_type": "path", "path": pv["path"], "exclude": ["extra"]}
+    pid = client.post("/api/projects", json=body, headers=H).json()["id"]
+    p = wait_ready(client, pid)
+    assert p["stats"]["files"] == 4 and p["exclude"] == ["extra"] and "1 skipped by .gitignore" in p["message"]
+    client.post(f"/api/projects/{pid}/reindex", headers=H)
+    assert wait_ready(client, pid)["stats"]["files"] == 4  # the choice is remembered
+
+
+def test_projects_saved_before_exclude_existed_still_load(tmp_path, sample_repo):
+    import json
+
+    reg = ProjectRegistry(tmp_path / "home")
+    p = reg.add_path(str(sample_repo))
+    reg.wait(p.id)
+    data = json.loads(reg.path.read_text(encoding="utf-8"))
+    del data[0]["exclude"]
+    reg.path.write_text(json.dumps(data), encoding="utf-8")
+    assert ProjectRegistry(tmp_path / "home").get(p.id).exclude == []

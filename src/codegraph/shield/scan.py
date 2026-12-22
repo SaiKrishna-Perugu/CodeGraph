@@ -13,7 +13,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from codegraph import __version__
-from codegraph.indexer import MAX_FILE_BYTES, discover
+from codegraph.discovery import discover
+from codegraph.indexer import MAX_FILE_BYTES
 from codegraph.parser import PythonParser
 from codegraph.security import scan_injection, scan_secrets
 from codegraph.security.injection import FILE_PRAGMA

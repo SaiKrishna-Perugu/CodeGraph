@@ -10,6 +10,7 @@ const state = {
   models: [],
   evidence: [],
   pollTimer: null,
+  preview: null,
   lastGeneration: {},
 };
 
@@ -114,6 +115,7 @@ function renderProjects() {
 }
 
 function select(id) {
+  state.preview = null;
   state.selected = id;
   localStorage.setItem("cg.selected", id);
   clear($("#ask-result"));
@@ -142,24 +144,23 @@ function setSource(src) {
   document.querySelectorAll(".seg").forEach((b) => b.classList.toggle("active", b.dataset.source === src));
   document.querySelectorAll(".source-path").forEach((n) => n.classList.toggle("hidden", src !== "path"));
   document.querySelectorAll(".source-git").forEach((n) => n.classList.toggle("hidden", src !== "git"));
+  $("#add-submit").textContent = src === "path" ? "Preview files" : "Add and index";
 }
 
 async function addProject(ev) {
   ev.preventDefault();
   const err = $("#add-error");
   err.classList.add("hidden");
-  const body = { source_type: state.source, name: $("#add-name").value || null, embed: $("#add-embed").checked };
-  if (state.source === "path") body.path = $("#add-path").value;
-  else { body.url = $("#add-url").value; body.branch = $("#add-branch").value || null; }
   const btn = $("#add-submit");
   btn.disabled = true;
   try {
-    const p = await api("/api/projects", { method: "POST", body });
-    ["#add-path", "#add-url", "#add-branch", "#add-name"].forEach((s) => ($(s).value = ""));
-    toast(state.source === "git" ? "Cloning and indexing…" : "Indexing…");
-    state.selected = p.id;
-    localStorage.setItem("cg.selected", p.id);
-    await loadProjects();
+    if (state.source === "path") {
+      state.preview = await api("/api/preview", { method: "POST", body: { path: $("#add-path").value } });
+      renderPreview();
+      renderProjectView();
+    } else {
+      await createProject({ source_type: "git", url: $("#add-url").value, branch: $("#add-branch").value || null });
+    }
   } catch (e) {
     err.textContent = e.message;
     err.classList.remove("hidden");
@@ -168,11 +169,92 @@ async function addProject(ev) {
   }
 }
 
+async function createProject(source) {
+  const body = { ...source, name: $("#add-name").value || null, embed: $("#add-embed").checked };
+  const p = await api("/api/projects", { method: "POST", body });
+  ["#add-path", "#add-url", "#add-branch", "#add-name"].forEach((s) => ($(s).value = ""));
+  toast(source.source_type === "git" ? "Cloning and indexing…" : "Indexing…");
+  state.preview = null;
+  state.selected = p.id;
+  localStorage.setItem("cg.selected", p.id);
+  await loadProjects();
+}
+
+// ---- preview: what a local folder would add to the index, before anything is stored ------------
+const plural = (n, word) => `${fmt(n)} ${word}${n === 1 ? "" : "s"}`;
+
+function renderPreview() {
+  const pv = state.preview;
+  const box = clear($("#preview"));
+  const boxes = new Map();  // folder path -> checkbox
+  const parentOf = (path) => (path.includes("/") ? path.split("/")[0] : null);
+  const unticked = () => pv.folders.map((f) => f.path).filter((p) => !boxes.get(p).checked);
+  const confirmBtn = el("button", { type: "button", class: "btn primary" });
+  const error = el("p", { class: "form-error hidden", role: "alert" });
+
+  // A parent stays ticked while any of its files are kept: unticking it excludes the whole folder.
+  const excluded = () => unticked().filter((p) => !unticked().includes(parentOf(p)));
+  const update = () => {
+    const out = new Set(excluded());
+    const left = pv.total - pv.folders.filter((f) => out.has(f.path)).reduce((sum, f) => sum + f.files, 0);
+    confirmBtn.textContent = left ? `Index ${plural(left, "file")}` : "Nothing to index";
+    confirmBtn.disabled = !left;
+  };
+  const row = (f) => {
+    const parent = parentOf(f.path);
+    const cb = el("input", { type: "checkbox", checked: true });
+    cb.addEventListener("change", () => {
+      if (!parent) for (const [p, c] of boxes) if (parentOf(p) === f.path) c.checked = cb.checked;
+      if (parent && cb.checked) boxes.get(parent).checked = true;
+      update();
+    });
+    boxes.set(f.path, cb);
+    return el("label", { class: "pf-row" + (parent ? " child" : "") }, cb,
+      el("span", { class: "mono", text: (parent ? f.path.slice(parent.length + 1) : f.path) + "/" }),
+      el("span", { class: "muted", text: plural(f.files, "file") }));
+  };
+
+  confirmBtn.addEventListener("click", async () => {
+    confirmBtn.disabled = true;
+    error.classList.add("hidden");
+    try { await createProject({ source_type: "path", path: pv.path, exclude: excluded() }); }
+    catch (e) { error.textContent = e.message; error.classList.remove("hidden"); update(); }
+  });
+  const cancel = el("button", { type: "button", class: "btn", text: "Cancel",
+    onclick: () => { state.preview = null; renderProjectView(); } });
+
+  put(box,
+    el("h1", { text: "Choose what to index" }),
+    el("p", { class: "mono muted", text: pv.path }),
+    el("p", { text: "Nothing has been indexed yet. Untick any folder you want to leave out." }),
+    pv.gitignore_applied ? null : el("p", { class: "form-error",
+      text: "Git is unavailable, so .gitignore was not applied. Check the folders below carefully." }),
+    el("div", { class: "card" },
+      el("h2", { text: `Will be indexed: ${plural(pv.total, "Python file")}` }),
+      pv.top_level_files ? el("div", { class: "pf-row" }, el("span", { class: "pf-fixed", text: "✓" }),
+        el("span", { text: "Files directly in the project folder" }),
+        el("span", { class: "muted", text: plural(pv.top_level_files, "file") })) : null,
+      pv.folders.map(row),
+      pv.total ? null : el("p", { class: "muted", text: "No Python files left to index in this folder." })),
+    el("div", { class: "card" },
+      el("h2", { text: "Skipped" }),
+      pv.ignored.map((f) => el("div", { class: "pf-row" }, el("span", { class: "pf-fixed", text: "–" }),
+        el("span", { class: "mono", text: f.path }),
+        el("span", { class: "muted", text: `${plural(f.files, "Python file")} · in .gitignore` }))),
+      pv.skipped_dirs.length ? el("p", { class: "muted small", text: "Never opened: "
+        + pv.skipped_dirs.slice(0, 12).map((d) => d + "/").join(", ")
+        + (pv.skipped_dirs.length > 12 ? ` and ${pv.skipped_dirs.length - 12} more` : "") }) : null,
+      el("p", { class: "muted small", text: "CodeGraph only reads .py files, so .env files, logs and data files are never opened." })),
+    el("div", { class: "pf-actions" }, confirmBtn, cancel), error);
+  update();
+}
+
 // ---- project view -----------------------------------------------------------------------------
 function renderProjectView(force = false) {
   const p = current();
-  $("#welcome").classList.toggle("hidden", !!p);
-  $("#project-view").classList.toggle("hidden", !p);
+  $("#preview").classList.toggle("hidden", !state.preview);
+  $("#welcome").classList.toggle("hidden", !!p || !!state.preview);
+  $("#project-view").classList.toggle("hidden", !p || !!state.preview);
   if (!p) return;
   $("#pv-name").textContent = p.name;
   const meta = clear($("#pv-meta"));
@@ -182,7 +264,8 @@ function renderProjectView(force = false) {
     p.branch ? el("span", {}, "branch ", el("code", { text: p.branch })) : null,
     p.commit ? el("span", {}, "commit ", el("code", { text: p.commit })) : null,
     el("span", {}, "indexed " + ago(p.indexed_at)),
-    p.stats && p.stats.symbols ? el("span", {}, `${fmt(p.stats.files)} files · ${fmt(p.stats.symbols)} symbols`) : null);
+    p.stats && p.stats.symbols ? el("span", {}, `${fmt(p.stats.files)} files · ${fmt(p.stats.symbols)} symbols`) : null,
+    p.exclude && p.exclude.length ? el("span", { title: p.exclude.join("\n"), text: `${plural(p.exclude.length, "folder")} left out` }) : null);
   $("#pv-reindex").disabled = BUSY.has(p.status);
 
   const st = $("#pv-status");

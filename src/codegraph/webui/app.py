@@ -45,6 +45,11 @@ class NewProject(BaseModel):
     branch: str | None = Field(None, max_length=100)
     name: str | None = Field(None, max_length=80)
     embed: bool = False
+    exclude: list[str] = Field(default_factory=list, max_length=5000)  # folders to leave out (path projects)
+
+
+class PreviewBody(BaseModel):
+    path: str = Field(min_length=1, max_length=1000)
 
 
 class AskBody(BaseModel):
@@ -142,6 +147,13 @@ def create_ui_app(home: Path | None = None, registry: ProjectRegistry | None = N
     def models() -> list[dict]:
         return available_models()
 
+    @app.post("/api/preview")
+    def preview_folder(body: PreviewBody) -> dict:
+        try:
+            return reg.preview(body.path)
+        except ProjectError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
     @app.get("/api/projects")
     def list_projects() -> list[dict]:
         return [p.public() for p in reg.list()]
@@ -152,7 +164,7 @@ def create_ui_app(home: Path | None = None, registry: ProjectRegistry | None = N
             if body.source_type == "path":
                 if not body.path:
                     raise ProjectError("Enter a folder path.")
-                p = reg.add_path(body.path, body.name, body.embed)
+                p = reg.add_path(body.path, body.name, body.embed, body.exclude)
             else:
                 if not body.url:
                     raise ProjectError("Enter a Git URL.")

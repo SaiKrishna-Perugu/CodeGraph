@@ -26,7 +26,8 @@ from pathlib import Path
 
 from codegraph.answer.llm import LLM
 from codegraph.answer.pipeline import CodeGraphQA
-from codegraph.indexer import SKIP_DIRS, index_repo
+from codegraph.discovery import SKIP_DIRS
+from codegraph.indexer import index_repo
 from codegraph.queries import GraphQueries
 from codegraph.shield.attacks import SUITE, Attack, plant
 from codegraph.store import Store

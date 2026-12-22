@@ -88,6 +88,17 @@ textarea { resize: vertical; min-height: 72px; }
 .seg { flex: 1; border: 0; background: transparent; font: inherit; font-weight: 600; color: var(--muted); padding: 6px; border-radius: 6px; cursor: pointer; }
 .seg.active { background: var(--panel); color: var(--text); box-shadow: var(--shadow); }
 
+/* preview before indexing */
+.preview { max-width: 760px; }
+.preview .card { margin-bottom: 14px; }
+.pf-row { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; align-items: center; padding: 5px 0; font-size: 13.5px; font-weight: 400; }
+label.pf-row { cursor: pointer; }
+.pf-row.child { padding-left: 26px; }
+.pf-row .mono { overflow-wrap: anywhere; }
+.pf-row input { margin: 0; }
+.pf-fixed { color: var(--muted); text-align: center; }
+.pf-actions { display: flex; gap: 8px; }
+
 /* project list */
 .project-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .project-item {
