@@ -66,6 +66,10 @@ def index(
         f"indexed {len(r.added)} added, {len(r.changed)} changed, {len(r.deleted)} deleted, "
         f"{r.unchanged} unchanged in {r.seconds:.2f}s; re-resolved {r.calls_resolved} call sites"
     )
+    if r.ignored:
+        typer.echo(f"skipped {r.ignored} Python files excluded by .gitignore")
+    if not r.gitignore_applied:
+        typer.echo("warning: git is unavailable, so .gitignore was not applied", err=True)
     typer.echo(
         f"graph: {s['files']} files, {s['symbols']} symbols, {s['edges']}/{s['call_sites']} call sites resolved "
         f"(internal resolution rate {s['internal_resolution_rate']:.1%})"

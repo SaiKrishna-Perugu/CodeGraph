@@ -42,6 +42,11 @@ Add a project by **local folder path** or **Git repository URL** (optional branc
 | **Security** | Secrets and prompt-injection text found at index time (values masked). |
 | **Overview** | Files, symbols, call sites and how each call site was resolved. |
 
+For a local folder you first see a **preview**: Python files per folder, what is skipped and why, and checkboxes
+to leave folders out. Nothing is stored until you confirm, and your choices are kept when you re-index.
+CodeGraph follows your **`.gitignore`** (also in the CLI and the repository scan) and only ever opens `.py`
+files, so `.env` files and logs are never read.
+
 **Re-index** picks up changes: for Git projects it fetches the latest commit, for folders it re-parses only
 changed files. Projects, indexes and clones live in `~/.codegraph` (set `CODEGRAPH_HOME` to move them);
 removing a folder project deletes only its index, never your files.

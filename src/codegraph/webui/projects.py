@@ -22,8 +22,11 @@ import subprocess
 import threading
 import time
 import uuid
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
+from codegraph.discovery import normalize_folders, preview
 
 # https://host[:port]/path(.git)  or  git@host:path(.git). Other transports are refused on purpose:
 # file:// would read arbitrary local repositories and ext:: runs arbitrary commands.
@@ -83,6 +86,7 @@ class Project:
     updated_at: float = field(default_factory=time.time)
     indexed_at: float | None = None
     stats: dict = field(default_factory=dict)
+    exclude: list[str] = field(default_factory=list)  # folders the user unticked in the preview
     generation: int = 0  # bumped after every successful index (invalidates cached query state)
 
     def public(self) -> dict:
@@ -139,14 +143,23 @@ class ProjectRegistry:
         return bool(t and t.is_alive())
 
     # ---- commands ---------------------------------------------------------------------------------
-    def add_path(self, path: str, name: str | None = None, embed: bool = False) -> Project:
+    def resolve_folder(self, path: str) -> Path:
         root = Path(path.strip().strip('"')).expanduser()
         if not root.is_dir():
             raise ProjectError(f"Folder not found: {path}")
         root = root.resolve()
         if root == self.home.resolve() or self.home.resolve() in root.parents:
             raise ProjectError("That folder is inside CodeGraph's own data directory.")
-        return self._create("path", str(root), None, str(root), name or root.name, embed)
+        return root
+
+    def preview(self, path: str) -> dict:
+        """What add_path would index, by folder. Stores nothing."""
+        root = self.resolve_folder(path)
+        return {"path": str(root), **preview(root)}
+
+    def add_path(self, path: str, name: str | None = None, embed: bool = False, exclude: Iterable[str] = ()) -> Project:
+        root = self.resolve_folder(path)
+        return self._create("path", str(root), None, str(root), name or root.name, embed, exclude=exclude)
 
     def add_git(self, url: str, branch: str | None = None, name: str | None = None, embed: bool = False) -> Project:
         url = validate_git_url(url)
@@ -154,10 +167,10 @@ class ProjectRegistry:
         pid = _new_id()
         return self._create("git", url, branch, str(self.home / "repos" / pid), name or repo_name_from_url(url), embed, pid)
 
-    def _create(self, kind, location, branch, root, name, embed, pid=None) -> Project:
+    def _create(self, kind, location, branch, root, name, embed, pid=None, exclude=()) -> Project:
         pid = pid or _new_id()
         p = Project(pid, name.strip()[:80] or pid, kind, location, branch, root, str(self.home / "indexes" / f"{pid}.db"),
-                    embed=embed)
+                    embed=embed, exclude=normalize_folders(exclude))
         with self._lock:
             self._projects[pid] = p
             self._save()
@@ -224,17 +237,21 @@ class ProjectRegistry:
                 self._update(pid, commit=commit)
             self._update(pid, status="indexing", message="Parsing and building the call graph")
             with Store(p.db) as store:
-                report = index_repo(p.root, store)
+                report = index_repo(p.root, store, exclude=p.exclude)
                 if p.embed:
                     self._update(pid, status="embedding", message="Embedding symbol cards (first run downloads the model)")
                     _embed(store)
                 stats = GraphQueries(store).stats()
             if not stats.get("files"):
-                raise ProjectError("No Python files found (CodeGraph indexes .py files).")
+                hint = f" {report.ignored} are excluded by .gitignore." if report.ignored else ""
+                raise ProjectError("No Python files found (CodeGraph indexes .py files)." + hint)
+            notes = f", {report.ignored} skipped by .gitignore" if report.ignored else ""
+            if not report.gitignore_applied:
+                notes += ". Git is unavailable, so .gitignore was not applied"
             self._update(
                 pid, status="ready", indexed_at=time.time(), stats=stats, generation=p.generation + 1,
                 message=f"Indexed in {report.seconds:.1f}s: {len(report.added)} added, {len(report.changed)} changed, "
-                        f"{len(report.deleted)} deleted, {report.unchanged} unchanged",
+                        f"{len(report.deleted)} deleted, {report.unchanged} unchanged{notes}",
             )
         except Exception as exc:  # noqa: BLE001 - every failure becomes a visible project status
             self._update(pid, status="error", message=_friendly(exc))

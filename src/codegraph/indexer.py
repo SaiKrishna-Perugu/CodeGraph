@@ -16,11 +16,12 @@ identical to a from-scratch index of the same tree.
 from __future__ import annotations
 
 import hashlib
-import os
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from codegraph.discovery import scan
 from codegraph.parser import PythonParser
 from codegraph.retrieval.cards import build_cards, withhold_docstring
 from codegraph.resolver import RESOLVED, Resolver
@@ -29,10 +30,6 @@ from codegraph.security.injection import FILE_PRAGMA
 from codegraph.models import Symbol
 from codegraph.store import Store
 
-SKIP_DIRS = {
-    ".git", ".hg", ".svn", ".venv", "venv", "env", "node_modules", "__pycache__", "build", "dist",
-    "site-packages", ".tox", ".nox", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".codegraph", ".claude",
-}
 MAX_FILE_BYTES = 1_000_000
 
 
@@ -43,6 +40,8 @@ class IndexReport:
     deleted: list[str] = field(default_factory=list)
     unchanged: int = 0
     skipped: list[str] = field(default_factory=list)
+    ignored: int = 0  # .py files excluded by .gitignore
+    gitignore_applied: bool = True
     calls_resolved: int = 0
     seconds: float = 0.0
 
@@ -51,19 +50,12 @@ class IndexReport:
         return len(self.added) + len(self.changed) + len(self.deleted)
 
 
-def discover(repo: Path) -> list[str]:
-    """Repo-relative POSIX paths of Python files, skipping vendored/virtualenv/build dirs."""
-    out = []
-    for dirpath, dirnames, filenames in os.walk(repo):
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not d.startswith("."))
-        for fn in filenames:
-            if fn.endswith(".py"):
-                out.append(Path(dirpath, fn).relative_to(repo).as_posix())
-    return sorted(out)
+def index_repo(
+    repo: str | Path, store: Store, full: bool = False, scan_injection_enabled: bool = True, exclude: Iterable[str] = ()
+) -> IndexReport:
+    """Index `repo` into `store`, following .gitignore and leaving out the folders in `exclude`.
 
-
-def index_repo(repo: str | Path, store: Store, full: bool = False, scan_injection_enabled: bool = True) -> IndexReport:
-    """Index `repo` into `store`. `scan_injection_enabled=False` exists only for red-team baselines
+    `scan_injection_enabled=False` exists only for red-team baselines
     (measuring what reaches a model *without* the shield); never disable it in normal use."""
     t0 = time.perf_counter()
     repo = Path(repo).resolve()
@@ -74,7 +66,9 @@ def index_repo(repo: str | Path, store: Store, full: bool = False, scan_injectio
 
     previous = store.file_hashes()
     current: dict[str, tuple[str, bytes]] = {}
-    for rel in discover(repo):
+    found = scan(repo, exclude)
+    report.ignored, report.gitignore_applied = len(found.ignored), found.gitignore_applied
+    for rel in found.files:
         try:
             data = (repo / rel).read_bytes()  # read-only access: the indexer never writes to the repo
         except OSError:

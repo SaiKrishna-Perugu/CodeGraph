@@ -46,7 +46,7 @@
             <input id="add-embed" type="checkbox">
             <span>Semantic search <span class="muted">(downloads a ~600 MB model on first use)</span></span>
           </label>
-          <button type="submit" class="btn primary wide" id="add-submit">Add and index</button>
+          <button type="submit" class="btn primary wide" id="add-submit">Preview files</button>
           <p class="form-error hidden" id="add-error" role="alert"></p>
         </form>
       </section>
@@ -70,6 +70,8 @@
           <li><b>Security</b>: secrets and prompt-injection text found in the code.</li>
         </ul>
       </section>
+
+      <section id="preview" class="preview hidden" aria-live="polite"></section>
 
       <section id="project-view" class="hidden">
         <div class="project-head">
