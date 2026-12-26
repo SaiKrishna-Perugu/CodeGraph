@@ -220,3 +220,5 @@ answer pipeline with a fake LLM (spotlighting, regeneration), the MCP server, an
   `codegraph: ignore-injection-file` (whole file).
 * Evidence is sent to the model inside a per-request random boundary and marked as data, not
   instructions.
+
+<!-- Temporary line from an MCP Guardrail integration test. Not for merging. -->
