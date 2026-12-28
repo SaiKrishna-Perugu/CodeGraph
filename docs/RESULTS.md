@@ -26,25 +26,25 @@ and docstring). Metric: the share of reference symbols present in the context.
 
 | Context budget | Chunk RAG (hybrid) | **CodeGraph** (hybrid + graph) | CodeGraph, full-source tier only |
 |---|---|---|---|
-| 2,000 tokens | 0.633 | **0.890** | 0.691 |
-| 4,000 tokens | 0.838 | **0.962** | 0.729 |
-| 8,000 tokens | 0.905 | **0.991** | 0.729 |
+| 2,000 tokens | 0.633 | **0.905** | 0.748 |
+| 4,000 tokens | 0.838 | **0.962** | 0.771 |
+| 8,000 tokens | 0.905 | **0.991** | 0.771 |
 
-At 2k tokens CodeGraph gets **41% more** of the needed symbols in front of the model. To match
+At 2k tokens CodeGraph gets **43% more** of the needed symbols in front of the model. To match
 CodeGraph's 2k-token coverage, chunk RAG needs more than 4k tokens.
 
 ### Ranking quality (top 5, unequal unit)
 
 | System | Symbol recall@5 | Hit@5 | File recall@5 | MRR@10 | Tokens in top 5 |
 |---|---|---|---|---|---|
-| cards / BM25 | 0.643 | 0.800 | 0.929 | 0.514 | 1,421 |
+| cards / BM25 | 0.648 | 0.800 | 0.929 | 0.546 | 1,508 |
 | chunks / BM25 | 0.790 | 0.886 | 0.929 | 0.692 | 4,615 |
-| cards / dense | 0.748 | **0.943** | 0.900 | 0.706 | 1,130 |
+| cards / dense | 0.762 | **0.943** | 0.914 | 0.745 | 1,291 |
 | chunks / dense | 0.848 | 0.971 | 0.957 | 0.775 | 4,381 |
-| cards / hybrid | 0.743 | 0.914 | 0.929 | 0.725 | 1,274 |
+| cards / hybrid | 0.781 | 0.943 | 0.929 | 0.736 | 1,398 |
 | chunks / hybrid | 0.838 | 0.943 | 0.957 | 0.837 | 4,591 |
 
-Read this table honestly: five chunks beat five cards on recall, because each chunk is about 3.6×
+Read this table honestly: five chunks beat five cards on recall, because each chunk is about 3.3×
 larger and covers several symbols. That's why the equal-budget table, not this one, is the headline.
 
 ### Held-out repository: Starlette (no tuning)
@@ -55,14 +55,19 @@ reports in `bench/results/starlette_*.json`).
 
 | Context budget | Chunk RAG (hybrid) | **CodeGraph** (hybrid + graph) | Chunk RAG (BM25) | CodeGraph (BM25) |
 |---|---|---|---|---|
-| 2,000 tokens | 0.778 | **0.939** | 0.578 | **0.783** |
-| 4,000 tokens | 0.872 | **1.000** | 0.739 | **0.833** |
+| 2,000 tokens | 0.789 | **0.906** | 0.589 | **0.761** |
+| 4,000 tokens | 0.889 | **1.000** | 0.706 | **0.833** |
 | 8,000 tokens | 0.978 | **1.000** | 0.933 | **0.950** |
 
-The advantage transfers: largest at tight budgets (+21% hybrid, +35% BM25 at 2k tokens) and
+The advantage transfers: largest at tight budgets (+15% hybrid, +29% BM25 at 2k tokens) and
 shrinking as the budget grows, when chunk RAG can afford to include almost everything. On top-5
-ranking chunks again score higher (symbol recall 0.967 vs 0.867) while using 2.9× the tokens
-(4,268 vs 1,479).
+ranking chunks again score higher (symbol recall 0.978 vs 0.833) while using 2.7× the tokens
+(4,328 vs 1,595).
+
+**Measured again after implicit calls were added** (`.github/workflows/retrieval-benchmark.yml`, a newer Starlette
+commit). At 2k tokens httpx rose from 0.890 to 0.905 and Starlette fell from 0.939 to 0.906, about one question
+in 30: with more edges, more neighbours compete for a small budget. At 4k and 8k tokens nothing changed.
+I did not tune the new edge weight on Starlette, so it stays a held-out test.
 
 ### What moved the numbers (and how I avoided tuning to the test set)
 
@@ -78,8 +83,10 @@ and defaults transfer to a repository they were never tuned on.
 
 | Repo | Symbols | Call sites | Full index | No-op re-index | Internal resolution rate |
 |---|---|---|---|---|---|
-| httpx | 1,289 | 4,169 | 0.6 s | 0.02 s | 74.8% |
+| httpx | 1,289 | 4,169 | 0.6 s | 0.02 s | 76.5% |
 | FastAPI (incl. docs_src, tests) | 8,723 | 24,792 | 4.9 s | 0.7 s | 45.8% |
+
+After a one-file edit, re-indexing FastAPI takes 0.9 s, or 1.4 s if the edit changes something other files can see.
 
 Resolution rate is coverage, not precision. Precision and recall come from runtime traces:
 
@@ -89,26 +96,26 @@ Resolution rate is coverage, not precision. Precision and recall come from runti
 (python:3.12-slim; the repo and CodeGraph are mounted read-only and copied). Tests excluding those marked
 `network`: **1,411 passed, 1 failed, 1 skipped** (the failure, `test_download`, is a deprecation warning
 turned into an error by httpx's pytest settings). The tracer recorded **2,971 distinct caller → callee
-edges** between httpx/test functions. Reports: `bench/results/eval_trace_httpx.json`,
-`bench/results/eval_trace_httpx_missed_edges.json`.
+edges** between httpx/test functions. Reports: `bench/results/eval_trace_httpx.json` (current) and
+`bench/results/eval_trace_httpx_missed_edges.json` (what the first version missed).
 
-| Metric | Result |
-|---|---|
-| **Precision** (lower bound: static edges whose caller ran, confirmed at runtime) | **93.5%** |
-| **Recall** (runtime edges found by the static graph) | **52.2%** (1,552 of 2,971) |
-| Recall on calls written as call expressions (excluding protocol methods and properties) | **86.0%** (1,552 of 1,805) |
+| Metric | Explicit calls only (first run) | **With implicit calls** |
+|---|---|---|
+| **Precision** (lower bound: static edges whose caller ran, confirmed at runtime) | 93.5% | **95.2%** |
+| **Recall** (runtime edges found by the static graph) | 52.2% (1,552 of 2,971) | **80.2%** (2,382 of 2,971) |
 
 | Edge confidence label | Edges whose caller ran | Precision (lower bound) |
 |---|---|---|
-| `import` | 880 | **97.3%** |
-| `inferred` (typed local variable) | 356 | **96.9%** |
-| `heuristic` (unique short name) | 81 | 95.1% |
 | `inherited` | 12 | 100% |
+| `implicit` (`with x`, `x[k]`, `k in x`, `x.prop`…) | 792 | **99.4%** |
+| `import` | 880 | **97.3%** |
+| `inferred` (typed receiver) | 464 | **96.1%** |
+| `heuristic` (unique short name) | 23 | 82.6% |
 | `exact` (lexical / `self.`) | 331 | **79.1%** |
 
-**Why recall is 52%.** Every one of the 1,419 missed edges was classified:
+**What changed between the runs.** The first run classified all 1,419 missed edges:
 
-| Why the static graph missed it | Edges | Share |
+| Why the first version missed it | Edges | Share |
 |---|---|---|
 | Protocol method called implicitly (`with`, `[]`, `in`, `len`, `bool`, `==` → dunder methods) | 638 | 45.0% |
 | Property access (`url.raw_path` runs code with no call syntax) | 528 | 37.2% |
@@ -116,9 +123,15 @@ edges** between httpx/test functions. Reports: `bench/results/eval_trace_httpx.j
 | Callbacks or mocks defined in tests and passed as values | 89 | 6.3% |
 | Dynamic dispatch to a subclass override | 22 | 1.6% |
 
-82% of the misses are implicit calls that a graph built from call expressions cannot see by design.
-That is the clearest next feature: model `with`/subscript/`in` statements and property reads as edges,
-using the type hints the resolver already infers.
+82% were implicit calls, so those were modelled next. An implicit call becomes an edge only when the
+receiver's type is known from the code, never by guessing. Types now also follow attributes
+(`self.headers = Headers()`), property types and return annotations, which moved 119 explicit call sites
+in httpx to `inferred`, most of them from `heuristic` or `ambiguous`. The 589 edges still missed have not been
+classified again.
+
+The gain depends on type hints: httpx is fully annotated. FastAPI, where most calls go to Starlette and
+Pydantic, gets only 51 implicit edges. The test run is repeated in CI (`.github/workflows/graph-accuracy.yml`)
+whenever the parser or resolver changes, and fails if recall drops below 78% or precision below 94%.
 
 **Why `exact` is the least precise label.** `self.auth_flow()` inside the base class `Auth` resolves to
 `Auth.auth_flow`, the method on the enclosing class. At runtime, Python dispatches to the subclass

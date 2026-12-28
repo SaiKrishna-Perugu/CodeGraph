@@ -19,6 +19,17 @@ _STRING_PREFIX = re.compile(r"^[rRbBuUfF]*")
 _MAX_SIGNATURE = 300
 _MAX_DOCSTRING = 2000
 _MIN_SCANNED_STRING = 16
+_PROPERTY = re.compile(r"^@\s*(?:(?:functools\.)?cached_property|property|\w+\.(getter|setter|deleter))\s*$")
+_COMPARE = {"==": "__eq__", "!=": "__ne__", "<": "__lt__", "<=": "__le__", ">": "__gt__", ">=": "__ge__"}
+_BINARY = {
+    "+": "__add__", "-": "__sub__", "*": "__mul__", "/": "__truediv__", "//": "__floordiv__", "%": "__mod__",
+    "@": "__matmul__", "|": "__or__", "&": "__and__", "^": "__xor__",
+}
+# Builtins that only forward to a method of their first argument.
+_BUILTIN_PROTOCOL = {
+    "len": "__len__", "bool": "__bool__", "str": "__str__", "repr": "__repr__", "hash": "__hash__", "iter": "__iter__",
+    "next": "__next__", "list": "__iter__", "tuple": "__iter__", "set": "__iter__", "sorted": "__iter__",
+}
 
 
 def module_name(rel_path: str) -> tuple[str, bool]:
@@ -73,6 +84,7 @@ class PythonParser:
         # Explicit stack instead of recursion: deeply nested expressions must not hit the recursion limit.
         # Each entry: (node, scope qname, scope kind, enclosing class qname or None)
         stack: list[tuple[Node, str, str, str | None]] = [(root, module, "module", None)]
+        implicit: list[tuple[CallSite, str | None]] = []
         while stack:
             node, scope, scope_kind, cls = stack.pop()
             t = node.type
@@ -86,11 +98,16 @@ class PythonParser:
                 qname = f"{scope}.{name}"
                 if t == "function_definition":
                     kind = "method" if scope_kind == "class" else "function"
+                    accessor = _accessor(node, text) if kind == "method" else None
                     params = node.child_by_field_name("parameters")
                     ret = node.child_by_field_name("return_type")
                     sig = f"def {name}{_squash(text(params)) if params else '()'}"
                     if ret is not None:
                         sig += f" -> {_squash(text(ret))}"
+                        returns = simple_type(text(ret))
+                        _note_type(out, qname, "->", returns)
+                        if accessor == "get":
+                            _note_type(out, scope, name, returns)
                     new_cls = cls
                     for p in params.named_children if params is not None else ():
                         if p.type in ("typed_parameter", "typed_default_parameter"):
@@ -98,8 +115,11 @@ class PythonParser:
                             ptype = p.child_by_field_name("type")
                             if pname is not None and pname.type == "identifier" and ptype is not None:
                                 _note_type(out, qname, text(pname), simple_type(text(ptype)))
+                        elif p.type in ("identifier", "default_parameter"):  # hides an outer variable of that name
+                            _note_type(out, qname, text(p.child_by_field_name("name") or p), "")
                 else:
                     kind = "class"
+                    accessor = None
                     supers = node.child_by_field_name("superclasses")
                     bases = []
                     if supers is not None:
@@ -121,6 +141,7 @@ class PythonParser:
                         docstring=_docstring(body, text),
                         doc_lines=_doc_lines(body),
                         parent=scope,
+                        is_property=accessor is not None,
                     )
                 )
                 # Parameters, return annotations and base classes evaluate in the *outer* scope; comments
@@ -131,6 +152,11 @@ class PythonParser:
                     elif child.id != name_node.id:
                         stack.append((child, scope, scope_kind, cls))
                 continue
+
+            for receiver, method in _implicit_calls(node, text):
+                hint = _value_hint(receiver, text)
+                if hint:
+                    implicit.append((CallSite(src=scope, expr=f"%{hint}.{method}", line=node.start_point.row + 1), cls))
 
             if t == "call":
                 fn = node.child_by_field_name("function")
@@ -143,15 +169,29 @@ class PythonParser:
                 # `x = Foo(...)` / `x: Foo = ...` -> local type hint for resolving `x.method()` later
                 left, right, annot = (node.child_by_field_name(f) for f in ("left", "right", "type"))
                 if left is not None and left.type == "identifier":
-                    hint = simple_type(text(annot)) if annot is not None else _constructor_hint(right, text)
+                    hint = simple_type(text(annot)) if annot is not None else _value_hint(right, text)
                     _note_type(out, scope, text(left), hint)
+                elif left is not None and left.type == "attribute" and cls and scope_kind == "function":
+                    # `self.x = Foo()` / `self.x: Foo = ...` / `self.x = param` -> attribute type of the class
+                    target = text(left)
+                    if target.startswith("self.") and target.count(".") == 1 and (right is None or right.type != "none"):
+                        hint = simple_type(text(annot)) if annot is not None else _value_hint(right, text)
+                        if hint.startswith("=") and "." not in hint:  # a local name: only its own type travels
+                            hint = out.var_types.get((scope, hint[1:]), "")
+                        _note_type(out, cls, target[5:], hint)
+
+            elif t in ("for_statement", "for_in_clause"):
+                left = node.child_by_field_name("left")
+                for name_node in [left, *left.named_children] if left is not None else ():
+                    if name_node.type == "identifier":
+                        _note_type(out, scope, text(name_node), "")
 
             elif t == "as_pattern":
                 # `with Foo() as x:`
                 alias = node.child_by_field_name("alias")
                 value = node.named_children[0] if node.named_children else None
                 if alias is not None and alias.named_children and alias.named_children[0].type == "identifier":
-                    _note_type(out, scope, text(alias.named_children[0]), _constructor_hint(value, text))
+                    _note_type(out, scope, text(alias.named_children[0]), _value_hint(value, text))
 
             elif t == "import_statement":
                 for item in node.children_by_field_name("name"):
@@ -182,6 +222,8 @@ class PythonParser:
             for child in reversed(node.children):
                 stack.append((child, scope, scope_kind, cls))
 
+        # Implicit calls are resolved from the receiver's type only, so a receiver without one is not worth storing.
+        out.calls += dict.fromkeys(site for site, owner in implicit if _typed(site, owner, module, out.var_types))
         out.symbols.sort(key=lambda s: (s.start_line, s.qname))
         out.calls.sort(key=lambda c: (c.line, c.expr))
         return out
@@ -250,13 +292,98 @@ def simple_type(annotation: str) -> str:
     return kept.pop() if len(kept) == 1 else ""
 
 
+def _accessor(node: Node, text: _Text) -> str | None:
+    """'get' for a property getter, 'other' for its setter or deleter, None for a normal method."""
+    if node.parent is not None and node.parent.type == "decorated_definition":
+        for child in node.parent.children:
+            m = _PROPERTY.match(text(child)) if child.type == "decorator" else None
+            if m:
+                return "other" if m.group(1) in ("setter", "deleter") else "get"
+    return None
+
+
+def _implicit_calls(node: Node, text: _Text):
+    """(receiver, method) pairs that Python runs for syntax other than a call: `with x`, `x[k]`, `k in x`, `x.prop`…"""
+    t = node.type
+    field = node.child_by_field_name
+    parent = node.parent
+    if t == "attribute":
+        if parent is None or parent.type != "call" or parent.child_by_field_name("function").id != node.id:
+            yield field("object"), text(field("attribute"))
+    elif t == "subscript":
+        method = "__getitem__"
+        if parent is not None and parent.type == "delete_statement":
+            method = "__delitem__"
+        elif parent is not None and parent.type == "assignment" and parent.child_by_field_name("left").id == node.id:
+            method = "__setitem__"
+        yield field("value"), method
+    elif t == "with_item":
+        value = field("value")
+        if value is not None and value.type == "as_pattern":
+            value = value.named_children[0]
+        statement = parent.parent if parent is not None and parent.type == "with_clause" else parent
+        prefix = "a" if statement is not None and statement.children[0].type == "async" else ""
+        yield value, f"__{prefix}enter__"
+        yield value, f"__{prefix}exit__"
+    elif t in ("for_statement", "for_in_clause"):
+        yield field("right"), "__aiter__" if node.children[0].type == "async" else "__iter__"
+    elif t == "comparison_operator" and len(node.named_children) == 2:
+        left, right = node.named_children
+        op = " ".join(text(c) for c in node.children if c.id not in (left.id, right.id))
+        if op in ("in", "not in"):
+            yield right, "__contains__"
+        elif op in _COMPARE:
+            yield left, _COMPARE[op]
+    elif t in ("binary_operator", "augmented_assignment"):
+        op = text(field("operator"))
+        if op.rstrip("=") in _BINARY:
+            yield field("left"), _BINARY[op.rstrip("=")]
+    elif t == "not_operator":
+        yield field("argument"), "__bool__"
+    elif t == "boolean_operator":
+        yield field("left"), "__bool__"
+    elif t in ("if_statement", "elif_clause", "while_statement"):
+        yield field("condition"), "__bool__"
+    elif t == "conditional_expression" and len(node.named_children) == 3:
+        yield node.named_children[1], "__bool__"
+    elif t == "call" and field("function").type == "identifier" and field("arguments") is not None:
+        method, args = _BUILTIN_PROTOCOL.get(text(field("function"))), field("arguments").named_children
+        if method and args:
+            yield args[0], method
+
+
+def _typed(site: CallSite, cls: str | None, module: str, var_types: dict[tuple[str, str], str]) -> bool:
+    if not site.expr.startswith("%="):
+        return True  # the receiver is a call: its class or return type decides
+    head = site.expr[2:].split(".", 1)[0]
+    if head in ("self", "cls"):
+        return cls is not None
+    scope = site.src
+    while True:
+        hint = var_types.get((scope, head))
+        if hint is not None:
+            return bool(hint)
+        if scope == module or "." not in scope:
+            return False
+        scope = scope.rsplit(".", 1)[0]
+
+
+def _value_hint(value: Node | None, text: _Text) -> str:
+    while value is not None and value.type in ("await", "parenthesized_expression") and value.named_children:
+        value = value.named_children[0]
+    if value is not None and value.type in ("identifier", "attribute"):
+        raw = "".join(text(value).split())
+        return f"={raw}" if _DOTTED.match(raw) else ""
+    return _constructor_hint(value, text)
+
+
 def _constructor_hint(value: Node | None, text: _Text) -> str:
     if value is not None and value.type == "call":
         fn = value.child_by_field_name("function")
         if fn is not None and fn.type in ("identifier", "attribute"):
             raw = "".join(text(fn).split())
             if _DOTTED.match(raw):
-                return raw  # only becomes a type if the resolver finds a class (or a builtin/external)
+                return raw  # the resolver finds the class, or the return type of the function
     return ""
 
 

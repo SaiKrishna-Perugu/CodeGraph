@@ -15,16 +15,16 @@ deterministic verifier checks every symbol the answer names.
 
 | Phase | What works |
 |---|---|
-| 1 · Deterministic core | Tree-sitter parsing; call resolution with confidence labels (`exact` · `import` · `inherited` · `inferred` · `heuristic`); incremental indexing property-tested to equal a full rebuild; callers / callees / impact; secret redaction and prompt-injection / Trojan Source scanning; runtime-trace evaluator |
+| 1 · Deterministic core | Tree-sitter parsing; call resolution with confidence labels (`exact` · `import` · `inherited` · `inferred` · `implicit` · `heuristic`), including implicit calls (`with x`, `x[k]`, `x.prop`); incremental indexing property-tested to equal a full rebuild; callers / callees / impact; secret redaction and prompt-injection / Trojan Source scanning; runtime-trace evaluator |
 | 2 · Retrieval and answers | Symbol cards; BM25 over identifier tokens + code embeddings (`jina-embeddings-v2-base-code`, CPU) fused with RRF; naive-chunk baseline and labelled benchmark; intent router (structural questions answered from the graph, no LLM); personalized-PageRank graph expansion; tiered token-budget packing; grounded synthesis (Claude or any OpenAI-compatible local server) with spotlighted evidence; hallucinated-symbol verifier with one regeneration; read-only **MCP server** |
 | 3 · Routing | Semantic answer cache with **structural invalidation** (evicted when a cited file changes); rule and learned (logistic) tier routers using evidence-pack features; label generation + Pareto threshold selection; per-tenant rate limits and daily spend caps; per-tier circuit breakers with failover. Measured with Gemini below |
 | 4 · Monitoring | Telemetry per answer (async, PII-redacted, OpenTelemetry GenAI spans); label-free quality signals from the verifier; calibrated query-drift detection; triage that pages on regressions but only *informs* on benign topic shifts; webhook alerts. Held-out replay: 50/50 failures detected, 0 false pages, 12 µs overhead |
 | 5 · Red team | 14-attack indirect-injection suite planted into a copy of a repo; measures what reaches the model and MCP clients with the shield off/on (and attack success with `--llm`); output filter for exfiltration links; system-prompt canary; `codegraph scan` → SARIF; reusable GitHub Action. httpx: delivery 85% → 19%, 0 false positives on 11k held-out spans |
 | 6 · Packaging | FastAPI service (API keys → tenants, spend caps, OpenTelemetry), Dockerfile + Compose with Jaeger, CI that builds the image and smoke-tests it; held-out retrieval benchmark on Starlette |
 | Measured with Gemini | Answers: 0 invented symbols in 65 questions (CodeGraph and chunk RAG tied); red team: attack success 4.3% → 0% with the shield (280 cases per setting); routing: a learned router cuts cost 59% at 95.4% acceptable answers (65 questions incl. 30 hard ones). Total spend $10.85 ([details](https://github.com/SaiKrishna-Perugu/CodeGraph/blob/main/docs/RESULTS.md#model-backed-measurements-gemini-on-vertex-ai)) |
-| Graph accuracy | Runtime traces of httpx's test suite (2,971 real edges): precision ≥ 93.5%, recall 52.2%, 86.0% on explicit calls; 82% of misses are implicit protocol/property calls ([details](https://github.com/SaiKrishna-Perugu/CodeGraph/blob/main/docs/RESULTS.md#graph-accuracy-against-runtime-traces-httpx)) |
+| Graph accuracy | Runtime traces of httpx's test suite (2,971 real edges): precision ≥ 95.2%, recall 80.2% (52.2% before implicit calls were modelled) ([details](https://github.com/SaiKrishna-Perugu/CodeGraph/blob/main/docs/RESULTS.md#graph-accuracy-against-runtime-traces-httpx)) |
 | Web UI | `codegraph ui`: add projects by folder path or Git URL; Ask, Explore, Security and Overview in the browser |
-| Next | Model implicit calls (`with`, `[]`, properties) as edges; PyPI publish; demo video |
+| Next | PyPI publish; subclass overrides of `self.` calls as edges |
 
 ## Web UI
 

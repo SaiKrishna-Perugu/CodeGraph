@@ -140,6 +140,9 @@ class GraphQueries:
     def stats(self) -> dict:
         one = lambda sql: self.conn.execute(sql).fetchone()[0]  # noqa: E731
         by_conf = dict(self.conn.execute("SELECT confidence, COUNT(*) FROM calls GROUP BY confidence").fetchall())
+        # Implicit calls are counted apart: most of the untyped ones are plain attribute reads, not calls.
+        implicit = by_conf.pop("implicit", 0)
+        by_conf.pop("untyped", None)
         total = sum(by_conf.values())
         resolved = sum(by_conf.get(c, 0) for c in RESOLVED)
         # Builtin and external calls have no repo target by definition: exclude them from the rate.
@@ -149,6 +152,7 @@ class GraphQueries:
             "symbols": one("SELECT COUNT(*) FROM symbols"),
             "call_sites": total,
             "edges": resolved,
+            "implicit_edges": implicit,
             "resolution_by_confidence": by_conf,
             "internal_resolution_rate": round(resolved / internal, 4) if internal else 0.0,
             "findings": dict(self.conn.execute("SELECT category, COUNT(*) FROM findings GROUP BY category").fetchall()),

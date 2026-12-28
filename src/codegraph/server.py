@@ -30,7 +30,7 @@ from codegraph.queries import GraphQueries
 
 from pydantic import BaseModel, Field  # noqa: E402 - pydantic ships with the `server` extra (FastAPI)
 
-Confidence = Literal["exact", "import", "inherited", "inferred", "heuristic"]
+Confidence = Literal["exact", "import", "inherited", "inferred", "implicit", "heuristic"]
 
 
 class AskBody(BaseModel):

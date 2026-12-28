@@ -25,7 +25,7 @@ from codegraph.store import IndexOutdated, Store
 app = typer.Typer(add_completion=False, no_args_is_help=True, help="Hybrid AST + call-graph code intelligence.")
 
 DbOpt = typer.Option(None, "--db", help="Index database path (default: $CODEGRAPH_DB or ./.codegraph/graph.db)")
-ConfOpt = typer.Option(DEFAULT_MIN_CONFIDENCE, "--min-confidence", help="exact | import | inherited | heuristic")
+ConfOpt = typer.Option(DEFAULT_MIN_CONFIDENCE, "--min-confidence", help="exact | import | inherited | inferred | implicit | heuristic")
 
 
 def _db(db: Path | None) -> Path:

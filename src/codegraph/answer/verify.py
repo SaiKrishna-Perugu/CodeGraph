@@ -21,7 +21,9 @@ from codegraph.store import Store
 _BACKTICK = re.compile(r"`([^`\n]{1,120})`")
 _DOTTED_CALL = re.compile(r"(?<![`\w.])([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+)\(\)")
 _IDENT = re.compile(r"^[A-Za-z_][\w]*(?:\.[A-Za-z_]\w*)*$")
-_CITE_GROUP = re.compile(r"\[((?:E\d+)(?:\s*[,;]\s*E\d+)*)\]")
+# Any letter: models sometimes write [C6] for [E6]. The prompt only gives out E ids, so those are invalid.
+# Not after a name or bracket, where it would be a subscript (`table[A1]`).
+_CITE_GROUP = re.compile(r"(?<![\w\])])\[((?:[A-Z]\d+)(?:\s*[,;]\s*[A-Z]\d+)*)\]")
 _SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z`(\[])")
 _TRIVIAL = frozenset(dir(builtins)) | frozenset(keyword.kwlist) | {"self", "cls", "args", "kwargs"}
 # Protocol vocabulary that answers legitimately put in backticks but that no repository defines as a
@@ -131,8 +133,9 @@ def verify(answer: str, evidence: list[Evidence], index: SymbolIndex) -> Verific
             continue
         v.unknown.append(ident)
     valid_ids = {e.id for e in evidence}
-    for group in _CITE_GROUP.findall(answer):
-        for cid in re.findall(r"E\d+", group):
+    prose = re.sub(r"```.*?```|`[^`\n]*`", "", answer, flags=re.S)
+    for group in _CITE_GROUP.findall(prose):
+        for cid in re.findall(r"[A-Z]\d+", group):
             v.citations.append(cid)
             if cid not in valid_ids:
                 v.invalid_citations.append(cid)

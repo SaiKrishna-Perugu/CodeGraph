@@ -102,8 +102,9 @@ flowchart LR
   The parser never imports or executes repository code.
 * **Deterministic resolver** maps each call site to a repo symbol with a **confidence label**:
   `exact` (lexical or `self`) → `import` (follows package re-exports and `*` imports) → `inherited`
-  (base-class walk) → `inferred` (typed local variable) → `heuristic` (unique short name). Calls
-  that get no edge are labelled `builtin`, `external`, `ambiguous` or `unresolved`. Precision
+  (base-class walk) → `inferred` (typed receiver) → `implicit` (syntax that runs a method without a
+  call: `with x`, `x[k]`, `k in x`, `x.prop`; typed receivers only) → `heuristic` (unique short name). Calls
+  that get no edge are labelled `builtin`, `external`, `ambiguous`, `unresolved` or (implicit) `untyped`. Precision
   guards: calls on literals (`", ".join`) are builtin, third-party receivers are `external`, and
   the unique-name heuristic is never applied to names that are also methods of builtin types
   (`get`, `join`, `append`…), because that guess is usually wrong.
@@ -114,14 +115,14 @@ flowchart LR
 
 ### 3.2 Incremental updates (implemented)
 
-The expensive step is parsing, so only files whose content hash changed are re-parsed. Then the
-resolver re-runs **only for call sites whose answer could have changed**:
+The expensive step is parsing, so only files whose content hash changed are re-parsed. Which call
+sites are resolved again depends on the edit:
 
-* call sites in added/changed files;
-* call sites whose last name segment matches the short name (or parent short name, for
-  constructor edges) of any added, removed or modified symbol. This covers inherited methods,
-  heuristic edges that became ambiguous, and new overrides;
-* all call sites in files that import from a touched module (re-exports).
+* **It stays inside function bodies:** only the call sites of that file.
+* **It changes what other files can see** (symbols, imports, base classes, attribute or return types),
+  or a file was added or removed: every call site. A type can matter several files away
+  (`f.x.run()` depends on the return type of whatever made `x`), and resolving is cheap: on FastAPI
+  41,665 stored sites add about 0.5 s.
 
 **Correctness is tested, not argued:** `tests/test_incremental.py` edits, deletes and adds files,
 then asserts the incremental index is identical, table for table, to a from-scratch build.
@@ -141,7 +142,7 @@ Phase 2 adds `git diff --name-status <indexed_sha>..HEAD` as the change source a
 * **Test-file prior:** test functions (`test_redirect_301`) out-match implementations for "how
   does X work" questions; they're down-weighted ×0.35 unless the query mentions tests. On httpx this
   took card hit@5 from 0.51 to 0.80 (BM25). The same prior applies to the chunk baseline.
-* **Measured (httpx):** at an equal 2k-token context budget, CodeGraph puts 0.89 of the reference
+* **Measured (httpx):** at an equal 2k-token context budget, CodeGraph puts 0.90 of the reference
   symbols in front of the model vs. 0.63 for chunk RAG with the same embedding model.
 
 ### 3.4 Query router (Phase 2, implemented: deterministic stage)
@@ -308,12 +309,12 @@ Indexing on a Windows laptop (Python 3.13), via `codegraph index` and `codegraph
 
 | Repo | Files | Symbols | Call sites | Full index | No-op re-index | Internal resolution rate* |
 |---|---|---|---|---|---|---|
-| httpx | 60 | 1,289 | 4,169 | 0.6 s | 0.02 s | **74.8%** (was 60.3% before type inference, star imports and the precision guards) |
+| httpx | 60 | 1,289 | 4,169 | 0.6 s | 0.02 s | **76.5%** (60.3% before type inference, star imports and the precision guards) |
 | FastAPI (incl. docs_src, tests) | 1,243 | 8,723 | 24,792 | 4.9 s | 0.7 s | **45.8%** (was 30.6%) |
 
 \* Resolved call sites / (all − builtin − external). This is **coverage, not precision**:
 precision comes from `eval-trace` (§7.1), which is the next thing to run, in Docker.
-In httpx, the edges labelled `heuristic` dropped from 1,224 to 98 as resolution moved them to
+In httpx, the edges labelled `heuristic` dropped from 1,224 to 31 as resolution moved them to
 stronger labels (`import`, `inferred`).
 
 ---
@@ -350,15 +351,15 @@ stronger labels (`import`, `inferred`).
 | Week | Deliverable | Exit criterion |
 |---|---|---|
 | 1–2 | ✅ Parser, resolver, incremental index, secret/injection scanners, CLI, trace-based evaluator | 29 tests green; numbers in §7.3 |
-| 2 | ✅ `eval-trace` on httpx in Docker: precision ≥ 93.5%, recall 52.2% (86.0% on explicit calls); misses classified (82% implicit protocol/property calls) · ⏳ model implicit calls as edges, FastAPI | Per-label precision/recall table published |
-| 3 | ✅ Symbol cards, embeddings, BM25 + RRF; naive-chunk baseline; 35-question httpx benchmark | Equal-budget recall 0.89 vs 0.63 at 2k tokens |
+| 2 | ✅ `eval-trace` on httpx in Docker: precision ≥ 95.2%, recall 80.2% (52.2% before implicit calls became edges); repeated in CI · ⏳ FastAPI | Per-label precision/recall table published |
+| 3 | ✅ Symbol cards, embeddings, BM25 + RRF; naive-chunk baseline; 35-question httpx benchmark | Equal-budget recall 0.90 vs 0.63 at 2k tokens |
 | 4 | ✅ Intent router, graph expansion + budgeting, grounded answers + verifier, MCP server (FastAPI service still to do) | 55+ tests; MCP tools read-only and shielded |
 | 5 | 300-question benchmark + eval report v1 | **Blog post 1:** "Why chunk-RAG fails on code: numbers" |
 | 6 | ✅ Tier clients, semantic cache with structural fingerprint, budgets, circuit breaker · ⏳ vLLM on a GPU | Load-test numbers pending a GPU |
 | 7 | ✅ Router labelling/training/Pareto code · ⏳ run on real models | Cost reduction at quality retention |
 | 8 | ✅ OTel spans, drift detection, triage, webhook alerts; 30-day replay with 10 failure modes · ⏳ Grafana | 50/50 detected, 0 false pages (held-out seeds) |
 | 9 | ✅ Spotlighting, canary, output filter, `redteam` CLI, SARIF + GitHub Action · ⏳ ASR with a model | Payload delivery 85% → 19%; 0 FPs on 11k held-out spans |
-| 10 | ✅ FastAPI service, Dockerfile + Compose (Jaeger), CI image smoke test, held-out Starlette benchmark · ✅ Cloud Run (`deploy/`) · ⏳ PyPI, demo video | **Blog post 2:** "Prompt injection through your codebase" |
+| 10 | ✅ FastAPI service, Dockerfile + Compose (Jaeger), CI image smoke test, held-out Starlette benchmark · ✅ Cloud Run (`deploy/`) · ⏳ PyPI | **Blog post 2:** "Prompt injection through your codebase" |
 
 Ship weekly. A public repo with 10 weeks of steady commits, each tied to a measured result, is
 itself a signal.
@@ -369,13 +370,13 @@ itself a signal.
 
 * Built **CodeGraph**, an open-source code-intelligence engine (Tree-sitter AST + deterministic
   call graph + hybrid retrieval), exposed as an **MCP server** for Claude Code and Cursor. At an
-  equal 2k-token context budget it delivers **41% more of the relevant symbols** to the model than
-  chunk-based RAG with the same embedding model (0.89 vs 0.63 on httpx; **+21% on held-out
-  Starlette**, 0.94 vs 0.78). Answers verified at **0 invented symbols across 65 questions**
+  equal 2k-token context budget it delivers **43% more of the relevant symbols** to the model than
+  chunk-based RAG with the same embedding model (0.90 vs 0.63 on httpx; **+15% on held-out
+  Starlette**, 0.91 vs 0.79). Answers verified at **0 invented symbols across 65 questions**
   (Gemini 3.8 Flash on Vertex AI).
 * Measured call-graph accuracy against **runtime traces** of httpx's test suite (2,971 real edges):
-  **93.5% precision** (97% for import-resolved and type-inferred edges) and 86% recall on explicit calls;
-  classified every miss and found 82% were implicit protocol/property calls, setting the next feature.
+  classified every miss, found 82% were implicit protocol/property calls, and modelled those from type
+  hints: **recall rose from 52% to 80%, and precision from 93.5% to 95.2%**, now enforced in CI.
 * Designed **incremental indexing** with a proven invariant (incremental == full rebuild,
   property-tested); re-indexes a FastAPI-scale repo (8.7k symbols, 24.8k call sites) in [t] s
   after a commit vs 4.9 s full.
@@ -402,7 +403,7 @@ itself a signal.
    recall per confidence label, and why that precision is a lower bound.
 2. **"Python is dynamic. What do you do about `obj.method()`?"** Type hints from constructors and
    annotations, confidence labels, refusing to guess builtin-method names, `--min-confidence`.
-3. **"Prove incremental indexing is correct."** The affected-set derivation in §3.2 and the
+3. **"Prove incremental indexing is correct."** The interface comparison in §3.2 and the
    property test that compares it to a full rebuild.
 4. **"Your semantic cache returns a stale answer after a commit. Fix it."** The structural
    fingerprint over evidence file hashes.
