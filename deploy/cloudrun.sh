@@ -17,6 +17,7 @@ NAME=codegraph
 SA="$NAME-run@$PROJECT.iam.gserviceaccount.com"
 IMAGE="$REGION-docker.pkg.dev/$PROJECT/$NAME/api:$(git rev-parse --short HEAD)"
 cd "$(dirname "$0")/.."
+export MSYS2_ARG_CONV_EXCL="httpGet" # Git Bash on Windows would turn /health into C:/Program Files/Git/health
 g() { gcloud --project "$PROJECT" --quiet "$@"; }
 
 g services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com aiplatform.googleapis.com
