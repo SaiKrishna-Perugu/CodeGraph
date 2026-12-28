@@ -36,5 +36,5 @@ jobs:
           text = open("out.txt").read()
           report = json.loads(text[text.index('{\n  "runtime_edges"'):])
           print(report["recall"], report["precision_lower_bound"])
-          assert report["recall"] >= 0.70 and report["precision_lower_bound"] >= 0.90, "the call graph became less accurate"
+          assert report["recall"] >= 0.78 and report["precision_lower_bound"] >= 0.94, "the call graph became less accurate"
           PY

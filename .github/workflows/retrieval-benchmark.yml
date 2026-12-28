@@ -1,0 +1,37 @@
+name: retrieval-benchmark
+# Re-measures the retrieval tables in docs/RESULTS.md (embeddings on CPU, no paid model). Run it by hand after
+# changing retrieval, ranking or the call graph. The JSON report is the last line of the log.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [".github/workflows/retrieval-benchmark.yml"]
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: httpx, repo: "https://github.com/encode/httpx", commit: e347fb5e93b91f7cf63a575f595f33db8d90fe20}
+          - {name: starlette, repo: "https://github.com/encode/starlette", commit: a82d6354056b4a4e6454d95868677077b7fbb60d}
+    env:
+      NAME: ${{ matrix.name }}
+      REPO: ${{ matrix.repo }}
+      COMMIT: ${{ matrix.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install --quiet ".[embed]"
+      - run: |
+          git init -q "$RUNNER_TEMP/repo" && cd "$RUNNER_TEMP/repo"
+          git fetch -q --depth 1 "$REPO" "$COMMIT" && git checkout -q FETCH_HEAD
+      - run: |
+          codegraph index "$RUNNER_TEMP/repo" --db g.db
+          codegraph embed --db g.db 2>&1 | tail -1
+          codegraph bench-retrieval "bench/${NAME}_questions.json" --db g.db --out report.json
+          python -c "import json; print(json.dumps(json.load(open('report.json'))))"
