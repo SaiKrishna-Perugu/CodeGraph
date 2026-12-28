@@ -1,3 +1,14 @@
-#!include:.dockerignore
-!Dockerfile
-!deploy
+# What `gcloud builds submit` uploads. Same intent as .dockerignore, but with .gitignore rules:
+# a folder must be included before anything inside it can be.
+/*
+!/.dockerignore
+!/Dockerfile
+!/LICENSE
+!/README.md
+!/pyproject.toml
+!/uv.lock
+!/deploy
+!/examples
+!/src
+__pycache__/
+.env*
