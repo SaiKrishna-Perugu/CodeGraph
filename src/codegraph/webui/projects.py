@@ -18,6 +18,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import threading
 import time
@@ -93,6 +94,19 @@ class Project:
         d = asdict(self)
         d.pop("db")
         return d
+
+
+def _remove_clone(clone: Path) -> None:
+    """Delete a clone. Git marks its object files read-only, and Windows refuses to delete those."""
+    for root, _, files in os.walk(clone):
+        for name in files:
+            path = os.path.join(root, name)
+            try:
+                if not os.path.islink(path):  # chmod would follow it out of the clone
+                    os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+            except OSError:
+                pass  # rmtree below skips what it cannot delete
+    shutil.rmtree(clone, ignore_errors=True)
 
 
 class ProjectRegistry:
@@ -213,7 +227,7 @@ class ProjectRegistry:
         if p.source_type == "git":  # only ever delete our own clone, never a user's folder
             clone = Path(p.root).resolve()
             if (self.home / "repos").resolve() in clone.parents:
-                shutil.rmtree(clone, ignore_errors=True)
+                _remove_clone(clone)
 
     def wait(self, pid: str, timeout: float = 600) -> Project:
         t = self._threads.get(pid)
@@ -244,7 +258,7 @@ class ProjectRegistry:
                     self._git(["reset", "--hard", "FETCH_HEAD"], cwd=clone)
                 else:
                     self._update(pid, status="cloning", message=f"Cloning {p.location}")
-                    shutil.rmtree(clone, ignore_errors=True)
+                    _remove_clone(clone)
                     args = ["clone", "--depth", "1", "--single-branch"]
                     if p.branch:
                         args += ["--branch", p.branch]
