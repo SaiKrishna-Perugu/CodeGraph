@@ -8,6 +8,7 @@ Added since the first measurements:
 
 - Implicit calls are edges (label `implicit`): `with x`, `x[k]`, `k in x`, `x.prop`, operators and more, when the receiver's type is known. On httpx, recall against runtime traces rose from 52.2% to 80.2%. Indexes made before this need re-indexing.
 - Answers that cite an ID with the wrong letter, such as `[C6]`, are reported as invalid instead of being ignored.
+- Answer quality, attack success and routing were measured again on the new graph. The learned router now saves 45% instead of 59% at the same quality; answers and the shield held.
 
 Changes to the HTTP API since it was added:
 

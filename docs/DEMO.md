@@ -111,14 +111,14 @@ Who calls Client.send? Use the codegraph tools and cite file and line.
 codegraph scan . --exclude "tests/*" --exclude "examples/*" --sarif codegraph.sarif --fail-on injection
 ```
 
-**Say:** "The same tool scans for secrets and prompt-injection in code comments, and writes SARIF for CI. In our red-team run, the share of planted payloads reaching the model dropped from 85.1 percent to 18.6 percent with the shield on."
+**Say:** "The same tool scans for secrets and prompt-injection in code comments, and writes SARIF for CI. In our red-team run, the share of planted payloads reaching the model dropped from 87.4 percent to 19.0 percent with the shield on."
 
 **Expected on screen:**
 - The scan prints its findings summary.
 - The command writes `codegraph.sarif` to the working folder. Show it in the file list.
 - If the command exits with a non-zero code because of `--fail-on injection`, leave that on screen. It is the CI gate working. Do not narrate a finding count that the screen does not show.
 
-**Optional card (if you need the text on screen):** "Red team, httpx, no model: payload reaching the model 85.1% (shield off) to 18.6% (shield on)."
+**Optional card (if you need the text on screen):** "Red team, httpx, no model: payload reaching the model 87.4% (shield off) to 19.0% (shield on)."
 
 ---
 
