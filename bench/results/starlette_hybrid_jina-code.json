@@ -2,58 +2,58 @@
  "questions": 30,
  "k": 5,
  "embedder": "jinaai/jina-embeddings-v2-base-code",
- "index_build_s": 677.57,
- "cards": 2231,
- "chunks": 257,
+ "index_build_s": 348.35,
+ "cards": 2245,
+ "chunks": 258,
  "rank": {
   "cards/bm25": {
-   "recall": 0.6778,
-   "hit": 0.8333,
-   "file_recall": 0.85,
-   "mrr": 0.5289,
-   "tokens": 1567.5333
+   "recall": 0.6278,
+   "hit": 0.7667,
+   "file_recall": 0.8167,
+   "mrr": 0.5292,
+   "tokens": 1684.2
   },
   "chunks/bm25": {
-   "recall": 0.7722,
+   "recall": 0.7889,
    "hit": 0.8333,
-   "file_recall": 0.8833,
-   "mrr": 0.6151,
-   "tokens": 4250.8
+   "file_recall": 0.85,
+   "mrr": 0.6293,
+   "tokens": 4292
   },
   "cards/dense": {
-   "recall": 0.8222,
-   "hit": 0.9333,
+   "recall": 0.8667,
+   "hit": 0.9667,
    "file_recall": 1.0,
-   "mrr": 0.7042,
-   "tokens": 1130.5333
+   "mrr": 0.7528,
+   "tokens": 1235.8
   },
   "chunks/dense": {
    "recall": 0.9167,
    "hit": 0.9667,
    "file_recall": 1.0,
    "mrr": 0.7464,
-   "tokens": 4006.1667
+   "tokens": 3949.6667
   },
   "cards/hybrid": {
-   "recall": 0.8667,
+   "recall": 0.8333,
    "hit": 0.9667,
-   "file_recall": 1.0,
-   "mrr": 0.7456,
-   "tokens": 1479.0333
+   "file_recall": 0.9667,
+   "mrr": 0.79,
+   "tokens": 1594.8
   },
   "chunks/hybrid": {
-   "recall": 0.9667,
+   "recall": 0.9778,
    "hit": 1.0,
    "file_recall": 1.0,
-   "mrr": 0.7994,
-   "tokens": 4267.8333
+   "mrr": 0.8011,
+   "tokens": 4327.6667
   }
  },
  "equal_budget_recall": {
-  "chunks/hybrid@2000": 0.7778,
-  "codegraph/hybrid@2000": 0.9389,
-  "codegraph-source-only/hybrid@2000": 0.8333,
-  "chunks/hybrid@4000": 0.8722,
+  "chunks/hybrid@2000": 0.7889,
+  "codegraph/hybrid@2000": 0.9056,
+  "codegraph-source-only/hybrid@2000": 0.8,
+  "chunks/hybrid@4000": 0.8889,
   "codegraph/hybrid@4000": 1.0,
   "codegraph-source-only/hybrid@4000": 0.8333,
   "chunks/hybrid@8000": 0.9778,
@@ -65,32 +65,32 @@
    "id": "starlette-01",
    "cards/bm25": [
     "starlette.schemas.BaseSchemaGenerator._remove_converter",
+    "starlette.responses._open_regular_file",
     "benchmarks.routing_benchmark.build_router",
     "benchmarks.multipart_benchmark.BenchmarkCase",
-    "starlette.staticfiles.StaticFiles.file_response",
-    "starlette.middleware.opentelemetry.OpenTelemetryMiddleware"
+    "starlette.staticfiles.StaticFiles.file_response"
    ],
    "cards/dense": [
-    "starlette.routing",
     "starlette.routing.Route.matches",
-    "starlette.routing.BaseRoute.matches",
-    "starlette.routing.replace_params",
-    "starlette.routing.Route.url_path_for"
+    "starlette.routing",
+    "starlette.routing.compile_path",
+    "starlette.routing.Route.url_path_for",
+    "starlette.routing.BaseRoute.matches"
    ],
    "cards/hybrid": [
     "starlette.routing.compile_path",
     "starlette.schemas.BaseSchemaGenerator._remove_converter",
-    "benchmarks.routing_benchmark.build_router",
     "starlette.routing.Route.matches",
-    "starlette.routing.Mount"
+    "benchmarks.routing_benchmark.build_router",
+    "starlette.routing.Mount.__init__"
    ]
   },
   {
    "id": "starlette-02",
    "cards/bm25": [
     "starlette.routing.Router.app",
-    "starlette.routing.Route.matches",
     "starlette.routing.WebSocketRoute.matches",
+    "starlette.routing.Route.matches",
     "starlette.routing.Mount.matches",
     "starlette.routing.Mount"
    ],
@@ -98,15 +98,15 @@
     "starlette.routing.Route.matches",
     "starlette.routing.BaseRoute.matches",
     "starlette.routing.Route.__eq__",
-    "starlette.routing.Route",
-    "starlette.routing"
+    "starlette.routing.Route.handle",
+    "starlette.routing.Route"
    ],
    "cards/hybrid": [
     "starlette.routing.Route.matches",
     "starlette.routing.Router.app",
     "starlette.routing.BaseRoute.matches",
-    "starlette.routing.Mount.matches",
-    "starlette.routing.Route"
+    "starlette.routing.Route",
+    "starlette.routing.Mount.matches"
    ]
   },
   {
@@ -119,11 +119,11 @@
     "starlette.routing.BaseRoute.__call__"
    ],
    "cards/dense": [
-    "starlette.routing.Router.url_path_for",
-    "starlette.routing.NoMatchFound",
     "benchmarks.routing_benchmark.test_routing_miss",
+    "starlette.routing.NoMatchFound",
     "starlette.routing.Router.not_found",
-    "starlette.routing.Router.app"
+    "starlette.routing.Router.url_path_for",
+    "benchmarks.routing_benchmark.test_routing_compound_segment_miss"
    ],
    "cards/hybrid": [
     "starlette.routing.Router.app",
@@ -138,23 +138,23 @@
    "cards/bm25": [
     "starlette.routing.Router.url_path_for",
     "starlette.routing.Host.url_path_for",
-    "starlette.routing.BaseRoute.url_path_for",
     "starlette.routing.Mount.url_path_for",
+    "starlette.routing.BaseRoute.url_path_for",
     "starlette.routing.NoMatchFound"
    ],
    "cards/dense": [
     "starlette.routing.Route.url_path_for",
     "starlette.applications.Starlette.url_path_for",
-    "starlette.routing.BaseRoute.url_path_for",
     "starlette.routing.Router.url_path_for",
-    "starlette.routing.Host.url_path_for"
+    "starlette.routing.BaseRoute.url_path_for",
+    "starlette.routing.WebSocketRoute.url_path_for"
    ],
    "cards/hybrid": [
     "starlette.routing.Route.url_path_for",
-    "starlette.routing.BaseRoute.url_path_for",
     "starlette.routing.Router.url_path_for",
+    "starlette.routing.BaseRoute.url_path_for",
     "starlette.routing.Host.url_path_for",
-    "starlette.applications.Starlette.url_path_for"
+    "starlette.routing.WebSocketRoute.url_path_for"
    ]
   },
   {
@@ -167,9 +167,9 @@
     "starlette.routing.Route.url_path_for"
    ],
    "cards/dense": [
+    "starlette.routing.Mount.matches",
     "starlette.applications.Starlette.mount",
     "starlette.routing.Mount.url_path_for",
-    "starlette.routing.Mount.matches",
     "starlette.routing.Mount",
     "starlette.routing.Host.url_path_for"
    ],
@@ -187,14 +187,14 @@
     "starlette.routing.Host.matches",
     "starlette.routing.Host",
     "starlette._utils.parse_host_header",
-    "starlette.routing.Host.url_path_for",
-    "starlette.routing"
+    "starlette.routing",
+    "starlette.routing.Host.url_path_for"
    ],
    "cards/dense": [
     "starlette.routing.Host.matches",
     "starlette.routing.Host",
-    "starlette.routing.Router.host",
     "starlette.routing.Host.__init__",
+    "starlette.routing.Router.host",
     "starlette._utils.parse_host_header"
    ],
    "cards/hybrid": [
@@ -212,7 +212,7 @@
     "starlette.middleware.base._CachedRequest",
     "starlette.middleware.base.BaseHTTPMiddleware",
     "starlette.endpoints.HTTPEndpoint",
-    "starlette._exception_handler.wrap_app_handling_exceptions.wrapped_app"
+    "starlette.middleware.base._CachedRequest.__init__"
    ],
    "cards/dense": [
     "starlette.routing.request_response.app.app",
@@ -233,17 +233,17 @@
    "id": "starlette-08",
    "cards/bm25": [
     "starlette.applications.Starlette.build_middleware_stack",
-    "starlette.applications.Starlette",
     "starlette.applications.Starlette.__init__",
+    "starlette.applications.Starlette",
     "starlette._exception_handler.wrap_app_handling_exceptions",
     "starlette.middleware.errors.ServerErrorMiddleware"
    ],
    "cards/dense": [
-    "starlette.routing.Router.__call__",
     "starlette.applications.Starlette.build_middleware_stack",
+    "starlette.routing.Router.__call__",
     "starlette.middleware.errors",
-    "starlette.routing.Router.__init__",
-    "starlette.middleware.wsgi"
+    "starlette.middleware.wsgi",
+    "starlette.middleware.exceptions"
    ],
    "cards/hybrid": [
     "starlette.applications.Starlette.build_middleware_stack",
@@ -258,8 +258,8 @@
    "cards/bm25": [
     "starlette.middleware.errors.ServerErrorMiddleware",
     "starlette.applications.Starlette.add_exception_handler",
-    "starlette.middleware.exceptions.ExceptionMiddleware.add_exception_handler",
     "starlette._exception_handler._lookup_exception_handler",
+    "starlette.middleware.exceptions.ExceptionMiddleware.add_exception_handler",
     "starlette._exception_handler.wrap_app_handling_exceptions"
    ],
    "cards/dense": [
@@ -270,8 +270,8 @@
     "starlette.middleware.exceptions"
    ],
    "cards/hybrid": [
-    "starlette.applications.Starlette.add_exception_handler",
     "starlette._exception_handler._lookup_exception_handler",
+    "starlette.applications.Starlette.add_exception_handler",
     "starlette.middleware.exceptions.ExceptionMiddleware.add_exception_handler",
     "starlette._exception_handler",
     "starlette.middleware.exceptions.ExceptionMiddleware"
@@ -290,8 +290,8 @@
     "starlette.middleware.errors",
     "starlette.middleware.errors.ServerErrorMiddleware.debug_response",
     "starlette.middleware.errors.ServerErrorMiddleware",
-    "starlette.middleware.exceptions",
-    "starlette.middleware.errors.ServerErrorMiddleware.error_response"
+    "starlette.middleware.errors.ServerErrorMiddleware.generate_html",
+    "starlette.middleware.exceptions"
    ],
    "cards/hybrid": [
     "starlette.middleware.errors.ServerErrorMiddleware",
@@ -315,14 +315,14 @@
     "starlette.middleware.cors.CORSMiddleware.__call__",
     "starlette.middleware.cors.CORSMiddleware.allow_explicit_origin",
     "starlette.middleware.cors",
-    "starlette.middleware.cors.CORSMiddleware.__init__"
+    "starlette.middleware.cors.CORSMiddleware.send"
    ],
    "cards/hybrid": [
     "starlette.middleware.cors.CORSMiddleware.__call__",
     "starlette.middleware.cors.CORSMiddleware.preflight_response",
-    "starlette.middleware.cors.CORSMiddleware.__init__",
     "starlette.middleware.cors.CORSMiddleware",
-    "starlette.middleware.cors"
+    "starlette.middleware.cors.CORSMiddleware.__init__",
+    "starlette.middleware.cors.CORSMiddleware.allow_explicit_origin"
    ]
   },
   {
@@ -330,8 +330,8 @@
    "cards/bm25": [
     "starlette.middleware.cors.CORSMiddleware.is_allowed_origin",
     "starlette.middleware.cors.CORSMiddleware.send",
-    "starlette.middleware.cors.CORSMiddleware",
     "starlette.middleware.cors.CORSMiddleware.preflight_response",
+    "starlette.middleware.cors.CORSMiddleware",
     "starlette.middleware.cors.CORSMiddleware.allow_explicit_origin"
    ],
    "cards/dense": [
@@ -360,15 +360,15 @@
    ],
    "cards/dense": [
     "starlette.middleware.sessions.SessionMiddleware.__call__",
-    "starlette.middleware.sessions.SessionMiddleware.__init__",
     "starlette.middleware.sessions.SessionMiddleware",
+    "starlette.middleware.sessions.SessionMiddleware.__init__",
     "starlette.responses.Response.set_cookie",
-    "starlette.requests.cookie_parser"
+    "starlette.middleware.sessions.SessionMiddleware.__call__.send_wrapper"
    ],
    "cards/hybrid": [
     "starlette.middleware.sessions.SessionMiddleware.__call__",
-    "starlette.middleware.sessions.SessionMiddleware.__init__",
     "starlette.middleware.sessions.SessionMiddleware",
+    "starlette.middleware.sessions.SessionMiddleware.__init__",
     "starlette.middleware.sessions.SessionMiddleware.__call__.send_wrapper",
     "starlette.responses.Response.set_cookie"
    ]
@@ -385,16 +385,16 @@
    "cards/dense": [
     "benchmarks.gzip_benchmark.test_gzip",
     "starlette.middleware.gzip.GZipResponder._compress_body",
-    "starlette.middleware.gzip.IdentityResponder.send_with_compression",
     "starlette.middleware.gzip.IdentityResponder.apply_compression",
+    "starlette.middleware.gzip.IdentityResponder.send_with_compression",
     "benchmarks.gzip_benchmark.test_gzip_bypass"
    ],
    "cards/hybrid": [
     "starlette.middleware.gzip.GZipResponder._compress_body",
     "starlette.middleware.gzip.IdentityResponder.apply_compression",
-    "starlette.middleware.gzip.GZipResponder",
     "starlette.middleware.gzip.IdentityResponder.send_with_compression",
-    "benchmarks.gzip_benchmark.test_gzip"
+    "benchmarks.gzip_benchmark.test_gzip",
+    "starlette.middleware.gzip.GZipResponder.apply_compression"
    ]
   },
   {
@@ -403,15 +403,15 @@
     "starlette.testclient._TestClientTransport.handle_request",
     "starlette._utils.parse_host_header",
     "starlette.middleware.trustedhost.TrustedHostMiddleware.__call__",
-    "starlette.routing.Host.matches",
-    "starlette.middleware.trustedhost.TrustedHostMiddleware"
+    "starlette.middleware.trustedhost.TrustedHostMiddleware",
+    "starlette.routing.Host.matches"
    ],
    "cards/dense": [
     "starlette.middleware.trustedhost.TrustedHostMiddleware.__call__",
     "starlette.middleware.trustedhost.TrustedHostMiddleware",
     "starlette.middleware.trustedhost",
     "starlette._utils.parse_host_header",
-    "starlette.middleware.cors.CORSMiddleware.allow_explicit_origin"
+    "starlette.routing.Host.matches"
    ],
    "cards/hybrid": [
     "starlette.middleware.trustedhost.TrustedHostMiddleware.__call__",
@@ -432,41 +432,41 @@
    ],
    "cards/dense": [
     "starlette.middleware.httpsredirect",
-    "starlette.middleware.httpsredirect.HTTPSRedirectMiddleware.__call__",
     "starlette.datastructures.URL.is_secure",
+    "starlette.middleware.httpsredirect.HTTPSRedirectMiddleware.__call__",
     "starlette.middleware.httpsredirect.HTTPSRedirectMiddleware",
     "starlette.middleware.trustedhost.TrustedHostMiddleware.__call__"
    ],
    "cards/hybrid": [
-    "starlette.endpoints.HTTPEndpoint",
     "starlette.middleware.httpsredirect",
-    "starlette.middleware.httpsredirect.HTTPSRedirectMiddleware.__call__",
     "starlette.datastructures.URL.is_secure",
-    "starlette.middleware.httpsredirect.HTTPSRedirectMiddleware"
+    "starlette.middleware.httpsredirect.HTTPSRedirectMiddleware.__call__",
+    "starlette.middleware.httpsredirect.HTTPSRedirectMiddleware",
+    "starlette.endpoints.HTTPEndpoint.method_not_allowed"
    ]
   },
   {
    "id": "starlette-17",
    "cards/bm25": [
     "starlette.middleware.body_limit.RequestBodyLimitMiddleware",
-    "starlette.middleware.body_limit.RequestBodyLimitResponder",
     "starlette.middleware.body_limit.RequestBodyLimitResponder.receive_with_limit",
+    "starlette.middleware.body_limit.RequestBodyLimitResponder",
     "starlette.middleware.body_limit.RequestBodyLimitMiddleware.__init__",
-    "starlette.middleware.body_limit.RequestBodyLimitResponder.__init__"
+    "starlette.middleware.body_limit.RequestBodyLimitResponder.__call__"
    ],
    "cards/dense": [
     "starlette.middleware.body_limit",
     "starlette.middleware.body_limit.RequestBodyLimitResponder.receive_with_limit",
+    "starlette.middleware.body_limit.RequestBodyLimitResponder.__init__",
     "starlette.middleware.body_limit.RequestBodyLimitResponder.__call__",
-    "starlette.middleware.body_limit.RequestBodyLimitResponder",
-    "starlette.middleware.body_limit.RequestBodyLimitMiddleware"
+    "starlette.middleware.body_limit.RequestBodyLimitResponder"
    ],
    "cards/hybrid": [
     "starlette.middleware.body_limit.RequestBodyLimitResponder.receive_with_limit",
     "starlette.middleware.body_limit.RequestBodyLimitMiddleware",
     "starlette.middleware.body_limit.RequestBodyLimitResponder",
-    "starlette.middleware.body_limit.RequestBodyLimitResponder.__call__",
-    "starlette.middleware.body_limit.RequestBodyLimitResponder.__init__"
+    "starlette.middleware.body_limit.RequestBodyLimitResponder.__init__",
+    "starlette.middleware.body_limit.RequestBodyLimitResponder.__call__"
    ]
   },
   {
@@ -481,24 +481,24 @@
    "cards/dense": [
     "starlette.middleware.authentication",
     "starlette.requests.HTTPConnection.user",
-    "starlette.authentication",
     "starlette.middleware.authentication.AuthenticationMiddleware.__call__",
-    "starlette.middleware.authentication.AuthenticationMiddleware"
+    "starlette.authentication",
+    "starlette.requests.HTTPConnection.auth"
    ],
    "cards/hybrid": [
-    "starlette.authentication",
     "starlette.middleware.authentication.AuthenticationMiddleware.__call__",
+    "starlette.authentication",
     "starlette.requests.HTTPConnection.user",
     "starlette.authentication.AuthenticationBackend.authenticate",
-    "starlette.middleware.authentication.AuthenticationMiddleware"
+    "starlette.authentication.AuthenticationBackend"
    ]
   },
   {
    "id": "starlette-19",
    "cards/bm25": [
     "starlette.authentication.requires.decorator.websocket_wrapper",
-    "starlette.authentication.requires.decorator",
     "starlette.authentication.requires.decorator.async_wrapper",
+    "starlette.authentication.requires.decorator",
     "starlette.authentication.requires.decorator.sync_wrapper",
     "starlette.authentication.requires"
    ],
@@ -506,13 +506,13 @@
     "starlette.authentication.has_required_scope",
     "starlette.authentication.requires",
     "starlette.authentication.requires.decorator",
-    "starlette.middleware.body_limit.RequestBodyLimitResponder.scope",
+    "starlette.authentication.requires.decorator.async_wrapper",
     "starlette.authentication.requires.decorator.sync_wrapper"
    ],
    "cards/hybrid": [
     "starlette.authentication.requires.decorator",
-    "starlette.authentication.requires",
     "starlette.authentication.requires.decorator.async_wrapper",
+    "starlette.authentication.requires",
     "starlette.authentication.requires.decorator.sync_wrapper",
     "starlette.authentication"
    ]
@@ -522,21 +522,21 @@
    "cards/bm25": [
     "starlette.datastructures.FormData",
     "starlette.requests.Request._get_form",
-    "benchmarks.urlencoded_benchmark",
     "starlette.datastructures.URL",
-    "benchmarks.urlencoded_benchmark.FormApp.__init__"
+    "benchmarks.urlencoded_benchmark",
+    "starlette.datastructures.URL.__init__"
    ],
    "cards/dense": [
     "starlette.requests.Request._get_form",
     "starlette.formparsers.FormParser.__init__",
-    "benchmarks.urlencoded_benchmark.FormApp.__call__",
     "starlette.formparsers.FormParser.parse",
+    "benchmarks.urlencoded_benchmark.FormApp.__call__",
     "benchmarks.urlencoded_benchmark.test_urlencoded_form"
    ],
    "cards/hybrid": [
     "starlette.requests.Request._get_form",
-    "benchmarks.urlencoded_benchmark.FormApp.__call__",
     "benchmarks.urlencoded_benchmark.test_urlencoded_form",
+    "benchmarks.urlencoded_benchmark.FormApp.__call__",
     "benchmarks.urlencoded_benchmark.FormApp",
     "starlette.formparsers.FormParser.parse"
    ]
@@ -547,8 +547,8 @@
     "starlette.schemas.BaseSchemaGenerator.parse_docstring",
     "starlette.requests.HTTPConnection.cookies",
     "starlette._utils.parse_host_header",
-    "starlette.requests.cookie_parser",
-    "starlette.routing.Host.matches"
+    "starlette.routing.Host.matches",
+    "starlette.middleware.trustedhost.TrustedHostMiddleware.__call__"
    ],
    "cards/dense": [
     "starlette.requests.cookie_parser",
@@ -561,8 +561,8 @@
     "starlette.requests.HTTPConnection.cookies",
     "starlette.requests.cookie_parser",
     "starlette.responses.Response.set_cookie",
-    "starlette.responses.Response.delete_cookie",
-    "starlette.middleware.sessions.SessionMiddleware.__call__.send_wrapper"
+    "starlette.middleware.sessions.SessionMiddleware.__call__",
+    "starlette.responses.Response.delete_cookie"
    ]
   },
   {
@@ -579,14 +579,14 @@
     "starlette.responses.Response.delete_cookie",
     "starlette.requests.HTTPConnection.cookies",
     "starlette.requests.cookie_parser",
-    "starlette.middleware.sessions.SessionMiddleware.__init__"
+    "starlette.middleware.sessions.SessionMiddleware.__call__"
    ],
    "cards/hybrid": [
     "starlette.responses.Response.set_cookie",
     "starlette.responses.Response.delete_cookie",
     "starlette.middleware.sessions.SessionMiddleware.__init__",
-    "starlette.middleware.sessions.SessionMiddleware",
-    "starlette.middleware.sessions.SessionMiddleware.__call__"
+    "starlette.middleware.sessions.SessionMiddleware.__call__",
+    "starlette.middleware.sessions.SessionMiddleware"
    ]
   },
   {
@@ -595,15 +595,15 @@
     "starlette.responses.Response.init_headers",
     "starlette.responses.Response",
     "starlette.responses.FileResponse.generate_multipart",
-    "starlette.middleware.body_limit._get_content_length",
-    "starlette.responses.FileResponse._handle_multiple_ranges"
+    "starlette.responses.FileResponse._handle_multiple_ranges",
+    "starlette.middleware.body_limit._get_content_length"
    ],
    "cards/dense": [
     "starlette.responses.Response.init_headers",
-    "starlette.middleware.body_limit._get_content_length",
     "starlette.responses.FileResponse.set_stat_headers",
-    "starlette.responses.Response.headers",
-    "starlette.datastructures.UploadFile.content_type"
+    "starlette.middleware.body_limit._get_content_length",
+    "starlette.datastructures.UploadFile.content_type",
+    "starlette.responses"
    ],
    "cards/hybrid": [
     "starlette.responses.Response.init_headers",
@@ -654,10 +654,10 @@
     "starlette.staticfiles.StaticFiles.__init__"
    ],
    "cards/hybrid": [
-    "starlette.staticfiles.StaticFiles",
     "starlette.staticfiles.StaticFiles.lookup_path",
-    "starlette.staticfiles.StaticFiles.get_directories",
+    "starlette.staticfiles.StaticFiles",
     "starlette.staticfiles.StaticFiles.__init__",
+    "starlette.staticfiles.StaticFiles.get_directories",
     "starlette.staticfiles.StaticFiles.check_config"
    ]
   },
@@ -697,9 +697,9 @@
    "cards/dense": [
     "starlette.responses.StreamingResponse.listen_for_disconnect",
     "starlette.responses.StreamingResponse",
-    "starlette.responses.StreamingResponse.__call__",
+    "starlette.middleware.base._StreamingResponse.__call__",
     "starlette.responses.StreamingResponse.stream_response",
-    "starlette.middleware.base._StreamingResponse.__call__"
+    "starlette.middleware.base._StreamingResponse"
    ],
    "cards/hybrid": [
     "starlette.responses.StreamingResponse.listen_for_disconnect",
@@ -713,72 +713,72 @@
    "id": "starlette-28",
    "cards/bm25": [
     "starlette.templating.Jinja2Templates.TemplateResponse",
-    "starlette.middleware.base.BaseHTTPMiddleware.__call__.call_next",
     "starlette.middleware.base.BaseHTTPMiddleware.__call__",
+    "starlette.middleware.base.BaseHTTPMiddleware.__call__.call_next",
     "starlette.middleware.base.BaseHTTPMiddleware.__call__.call_next.send_no_error",
-    "starlette.background.BackgroundTask.__call__"
+    "starlette.config.Environ.__delitem__"
    ],
    "cards/dense": [
     "benchmarks.gzip_benchmark.ResponsePair._run_until_tiny_response",
     "starlette.background.BackgroundTasks.__call__",
     "benchmarks.gzip_benchmark.ResponsePair.run_until_tiny_response",
-    "starlette.background.BackgroundTask.__call__",
-    "starlette.background"
+    "starlette.middleware.wsgi.WSGIResponder.__call__",
+    "starlette.background.BackgroundTask.__call__"
    ],
    "cards/hybrid": [
     "benchmarks.gzip_benchmark.ResponsePair._run_until_tiny_response",
-    "starlette.background.BackgroundTask.__call__",
-    "starlette.background.BackgroundTask",
     "starlette.middleware.base.BaseHTTPMiddleware.__call__",
-    "starlette.background.BackgroundTasks.__call__"
+    "starlette.background.BackgroundTask.__call__",
+    "starlette.middleware.base.BaseHTTPMiddleware.__call__.call_next",
+    "starlette.background.BackgroundTask"
    ]
   },
   {
    "id": "starlette-29",
    "cards/bm25": [
     "benchmarks._utils.ASGIRunner",
-    "benchmarks.gzip_benchmark.response_pair",
     "benchmarks.gzip_benchmark.test_gzip_event_loop_responsiveness",
+    "benchmarks.gzip_benchmark.response_pair",
     "benchmarks._utils.ASGIRunner.__init__",
     "benchmarks._utils.ASGIRunner.close"
    ],
    "cards/dense": [
     "starlette.concurrency.run_in_threadpool",
     "starlette.concurrency.run_until_first_complete.run",
-    "starlette.concurrency",
     "benchmarks.gzip_benchmark.ResponsePair._run_until_tiny_response",
+    "starlette.concurrency",
     "benchmarks.gzip_benchmark.ResponsePair.run_until_tiny_response"
    ],
    "cards/hybrid": [
     "benchmarks._utils.ASGIRunner",
     "benchmarks.gzip_benchmark.ResponsePair.run_until_tiny_response",
     "benchmarks._utils.ASGIRunner.run",
-    "benchmarks._utils.ASGIRunner.__init__",
-    "starlette.concurrency.run_in_threadpool"
+    "benchmarks.gzip_benchmark.ResponsePair",
+    "benchmarks._utils.ASGIRunner.__init__"
    ]
   },
   {
    "id": "starlette-30",
    "cards/bm25": [
     "starlette.config.Config",
-    "starlette.templating.Jinja2Templates.__init__",
     "starlette.config.Config.get",
+    "starlette.templating.Jinja2Templates.__init__",
     "starlette.config.Config.__init__",
     "starlette.config.Config._read_file"
    ],
    "cards/dense": [
     "starlette.config",
     "starlette.config.Config.__init__",
-    "starlette.config.Config",
     "starlette.config.Config.get",
-    "starlette.config.Environ"
+    "starlette.config.Config",
+    "starlette.config.Config._read_file"
    ],
    "cards/hybrid": [
     "starlette.config.Config",
-    "starlette.config.Config.__init__",
     "starlette.config.Config.get",
+    "starlette.config.Config.__init__",
     "starlette.config.Config._read_file",
-    "starlette.config.Environ"
+    "starlette.config.Config._perform_cast"
    ]
   }
  ]

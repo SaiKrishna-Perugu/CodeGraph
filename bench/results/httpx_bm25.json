@@ -2,16 +2,16 @@
  "questions": 35,
  "k": 5,
  "embedder": null,
- "index_build_s": 1.02,
+ "index_build_s": 0.64,
  "cards": 1289,
  "chunks": 179,
  "rank": {
   "cards/bm25": {
-   "recall": 0.6429,
+   "recall": 0.6476,
    "hit": 0.8,
    "file_recall": 0.9286,
-   "mrr": 0.5144,
-   "tokens": 1420.6857
+   "mrr": 0.5455,
+   "tokens": 1511.2286
   },
   "chunks/bm25": {
    "recall": 0.7905,
@@ -23,14 +23,14 @@
  },
  "equal_budget_recall": {
   "chunks/bm25@2000": 0.4857,
-  "codegraph/bm25@2000": 0.7762,
-  "codegraph-source-only/bm25@2000": 0.6571,
+  "codegraph/bm25@2000": 0.819,
+  "codegraph-source-only/bm25@2000": 0.6619,
   "chunks/bm25@4000": 0.7286,
-  "codegraph/bm25@4000": 0.9667,
-  "codegraph-source-only/bm25@4000": 0.6571,
+  "codegraph/bm25@4000": 0.9238,
+  "codegraph-source-only/bm25@4000": 0.6714,
   "chunks/bm25@8000": 0.8524,
   "codegraph/bm25@8000": 0.9762,
-  "codegraph-source-only/bm25@8000": 0.6571
+  "codegraph-source-only/bm25@8000": 0.6714
  },
  "per_question": [
   {
@@ -48,9 +48,9 @@
    "cards/bm25": [
     "httpx._client.BaseClient._redirect_url",
     "httpx._models.Response.has_redirect_location",
-    "httpx._models.Response",
     "httpx._client.Client._send_handling_redirects",
-    "httpx._client.AsyncClient._send_handling_redirects"
+    "httpx._client.AsyncClient._send_handling_redirects",
+    "httpx._models.Response"
    ]
   },
   {
@@ -79,8 +79,8 @@
     "httpx._auth.BasicAuth",
     "httpx._auth.BasicAuth.auth_flow",
     "httpx._auth.NetRCAuth",
-    "httpx._auth.NetRCAuth.auth_flow",
-    "httpx._auth.BasicAuth._build_auth_header"
+    "httpx._auth.BasicAuth._build_auth_header",
+    "httpx._auth.NetRCAuth.auth_flow"
    ]
   },
   {
@@ -90,7 +90,7 @@
     "httpx._auth.DigestAuth._build_auth_header",
     "httpx._auth.DigestAuth._parse_challenge",
     "httpx._auth.DigestAuth",
-    "httpx._auth.DigestAuth.auth_flow"
+    "httpx._auth.DigestAuth.__init__"
    ]
   },
   {
@@ -140,17 +140,17 @@
     "httpx._multipart.FileField",
     "httpx._multipart.MultipartStream.get_content_length",
     "httpx._multipart",
-    "httpx._multipart.FileField.render_headers"
+    "httpx._multipart.MultipartStream.__init__"
    ]
   },
   {
    "id": "httpx-12",
    "cards/bm25": [
     "httpx._multipart.get_multipart_boundary_from_content_type",
+    "httpx._multipart.MultipartStream.__init__",
     "httpx._content.encode_multipart_data",
     "httpx._multipart.MultipartStream",
-    "httpx._multipart.MultipartStream.__init__",
-    "httpx._models.Request.__init__"
+    "httpx._multipart.MultipartStream.get_content_length"
    ]
   },
   {
@@ -167,8 +167,8 @@
    "id": "httpx-14",
    "cards/bm25": [
     "httpx._urlparse.quote",
-    "httpx._models.Response.encoding",
     "httpx._models.Response.text",
+    "httpx._models.Response.encoding",
     "httpx._models.Response.iter_text",
     "httpx._models.Response.aiter_text"
    ]
@@ -180,7 +180,7 @@
     "httpx._models.Response.aiter_lines",
     "httpx._main.main",
     "httpx._decoders.LineDecoder",
-    "httpx._decoders.LineDecoder.flush"
+    "httpx._decoders.LineDecoder.decode"
    ]
   },
   {
@@ -218,19 +218,19 @@
    "cards/bm25": [
     "httpx._config.Timeout.__init__",
     "httpx._config.Timeout.__repr__",
+    "httpx._config.Timeout.__eq__",
     "httpx._config.Timeout",
-    "httpx._transports.default._load_httpcore_exceptions",
     "httpx._config.Timeout.as_dict"
    ]
   },
   {
    "id": "httpx-20",
    "cards/bm25": [
+    "httpx._transports.default.AsyncHTTPTransport.__init__",
+    "httpx._transports.default.HTTPTransport.__init__",
     "httpx._transports.default.AsyncHTTPTransport",
     "httpx._transports.default.HTTPTransport",
-    "httpx._config.Limits",
-    "httpx._transports.default.AsyncHTTPTransport.__init__",
-    "httpx._transports.default.HTTPTransport.__init__"
+    "httpx._config.Limits"
    ]
   },
   {
@@ -276,11 +276,11 @@
   {
    "id": "httpx-25",
    "cards/bm25": [
-    "httpx._client.BaseClient._redirect_url",
     "httpx._client.BaseClient._merge_url",
+    "httpx._client.BaseClient._redirect_url",
     "httpx._urls.URL.is_relative_url",
     "httpx._client.BaseClient.base_url",
-    "httpx._client.Client._transport_for_url"
+    "httpx._utils.URLPattern"
    ]
   },
   {
@@ -299,8 +299,8 @@
     "httpx._auth.Auth.auth_flow",
     "httpx._client.Client.send",
     "httpx._models.Cookies.extract_cookies",
-    "httpx._models.Cookies",
-    "httpx._client.AsyncClient.send"
+    "httpx._client.AsyncClient.send",
+    "httpx._models.Cookies"
    ]
   },
   {
@@ -327,9 +327,9 @@
    "id": "httpx-30",
    "cards/bm25": [
     "httpx._client.BaseClient.event_hooks",
-    "httpx._client.BaseClient",
     "httpx._client.Client._send_handling_redirects",
     "httpx._client.AsyncClient._send_handling_redirects",
+    "httpx._client.BaseClient",
     "httpx._client.BaseClient.__init__"
    ]
   },
@@ -347,8 +347,8 @@
    "id": "httpx-32",
    "cards/bm25": [
     "httpx._client.Client.close",
-    "httpx._client.Client._transport_for_url",
     "httpx._transports.asgi.ASGITransport",
+    "httpx._client.Client._transport_for_url",
     "httpx._client.AsyncClient._transport_for_url",
     "httpx._client.Client.__enter__"
    ]

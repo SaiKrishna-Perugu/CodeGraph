@@ -129,7 +129,7 @@ codegraph scan . --exclude "tests/*" --exclude "examples/*" --sarif codegraph.sa
 > **CodeGraph-RAG**
 > https://github.com/SaiKrishna-Perugu/CodeGraph
 >
-> **0.890 vs 0.633**: share of needed symbols in context at a 2k-token budget, CodeGraph vs chunk RAG (41% more)
+> **0.905 vs 0.633**: share of needed symbols in context at a 2k-token budget, CodeGraph vs chunk RAG (43% more)
 >
 > **7.1% to 0%**: attack success with a real model, before and after the full shield (small sample: 3 questions per attack)
 

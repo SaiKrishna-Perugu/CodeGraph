@@ -10,9 +10,9 @@ number is a design target rather than a measurement, the text says so.
 CodeGraph is an open-source code-intelligence engine for Python repositories. It parses code with
 Tree-sitter, stores a call graph in SQLite, and uses BM25, dense embeddings and graph expansion to
 fit the most relevant code into a fixed token budget. It is served as an MCP server so coding agents
-can call it. On httpx at a 2k-token budget, it put 0.89 of the reference symbols in front of the
+can call it. On httpx at a 2k-token budget, it put 0.90 of the reference symbols in front of the
 model, against 0.63 for chunk RAG with the same embedding model. The gap held on Starlette, a
-held-out repo (0.939 vs 0.778). Answers from gemini-3.8-flash on Vertex AI named zero non-existent
+held-out repo (0.906 vs 0.789). Answers from gemini-3.8-flash on Vertex AI named zero non-existent
 symbols across 65 questions, so my original hallucination premise did not reproduce. I also built a
 learned model router that cut cost per answer by 59% with 95.4% of answers judged acceptable, a
 label-free drift monitor that caught 50 of 50 simulated failures with zero false pages, and a
@@ -50,16 +50,16 @@ traversal do the structural work, and the LLM only explains a verified subgraph.
 
 ### What was measured
 
-- Equal 2k-token budget on httpx: CodeGraph 0.890 vs chunk RAG 0.633. That is 41% more of the needed
+- Equal 2k-token budget on httpx: CodeGraph 0.905 vs chunk RAG 0.633. That is 43% more of the needed
   symbols in front of the model.
-- Held-out Starlette, 2k tokens, hybrid: 0.939 vs 0.778.
+- Held-out Starlette, 2k tokens, hybrid: 0.906 vs 0.789.
 - 65 questions, same model, prompt and budget: 0 of 65 answers named a non-existent symbol for either
   system.
 - Routing on 65 questions: the learned router sent 66% to Flash-Lite at 40.8% of the all-Pro cost
   (a 59% cut), with 95.4% judged acceptable. Always-Flash-Lite cost $0.0032 per answer against
   $0.0305 for always-Pro, but only 87.7% were judged acceptable.
-- Graph accuracy on httpx, against runtime traces: precision 93.5% (lower bound), recall 52.2%,
-  and recall 86.0% on explicit call expressions.
+- Graph accuracy on httpx, against runtime traces: precision 95.2% (lower bound) and recall 80.2%.
+  Before implicit calls were modelled they were 93.5% and 52.2%.
 - Monitoring: 50 of 50 held-out injected failures detected, zero false pages, and 11.8 µs p50
   overhead on the request path.
 - Red team: payload delivery to the model fell from 85.1% (no shield) to 18.6%. With Gemini over 20
@@ -80,8 +80,8 @@ traversal do the structural work, and the LLM only explains a verified subgraph.
 
 ### What I'd do next
 
-- Model implicit calls as edges: `with` blocks, subscripts, `in` checks and property reads. They are 82%
-  of the edges the static graph missed in the runtime trace, so this is the biggest recall gain available.
+- Link `self.` calls to subclass overrides. `exact` is one of the least precise labels (79.1%) because a base-class
+  call resolves to the base method, while the override is what runs.
 - Add more routing labels. 65 is small, and the 95.4% threshold is chosen on the same out-of-fold
   predictions it is scored on, so nested cross-validation would give an unbiased number.
 - Run vLLM on a GPU to measure time to first token and throughput.
@@ -94,12 +94,15 @@ traversal do the structural work, and the LLM only explains a verified subgraph.
 ### 1. How do you know the call graph is right?
 
 I measured it with `codegraph eval-trace`. It ran httpx's own test suite in Docker under a call
-tracer (1,411 passed, 1 failed, 1 skipped) and recorded 2,971 runtime edges. Precision is 93.5%, a
-lower bound, since a real edge the tests never exercise counts against it. Recall is 52.2% (1,552
-of 2,971), or 86.0% on calls written as call expressions. By label, import is 97.3% precise,
-inferred 96.9%, heuristic 95.1%, inherited 100% and exact 79.1%. Exact is least precise because a
-`self.` call in a base class runs the subclass override at runtime. Most misses are implicit calls:
-82% are protocol methods, property reads or similar calls with no call syntax.
+tracer (1,411 passed, 1 failed, 1 skipped) and recorded 2,971 runtime edges. Precision is 95.2%, a
+lower bound, since a real edge the tests never exercise counts against it. Recall is 80.2% (2,382
+of 2,971). By label, implicit is 99.4% precise, import 97.3%, inferred 96.1%, heuristic 82.6%
+(only 23 edges), inherited 100% and exact 79.1%. Exact is least precise because a
+`self.` call in a base class runs the subclass override at runtime.
+
+The measurement also chose the next feature. The first run had 52.2% recall, and 82% of the misses were calls
+with no call syntax: `with`, `[]`, `in`, properties. I modelled those from type hints only, and recall rose to
+80.2% without losing precision. CI repeats the trace when the resolver changes.
 
 ### 2. Python is dynamic. What do you do about `obj.method()`?
 
@@ -109,22 +112,22 @@ for inherited methods. Imports follow re-exports and star imports. Each edge get
 and calls with no edge are labelled builtin, external, ambiguous or unresolved. One guard matters
 most: the unique-name heuristic never applies to names that are also methods of builtin types, such
 as `get`, `join` or `append`, because that guess is usually wrong. Consumers pick their trade-off
-with `--min-confidence`. The effect on coverage was real. httpx went from 60.3% to 74.8% internal
+with `--min-confidence`. The effect on coverage was real. httpx went from 60.3% to 76.5% internal
 resolution, and FastAPI from 30.6% to 45.8%. Heuristic edges in httpx fell from 1,224 to 98 as
 stronger labels took over. That is still coverage, so I describe it as such.
 
 ### 3. Prove that incremental indexing is correct.
 
 Parsing is the expensive step, so only files whose content hash changed get re-parsed. The hard part
-is deciding which call sites to re-resolve. The affected set has three parts: call sites in added or
-changed files; call sites whose last name segment matches the short name (or parent short name, for
-constructors) of an added, removed or modified symbol, which catches inherited methods and new
-overrides; and all call sites in files that import from a touched module, which catches re-exports.
+is deciding which call sites to re-resolve. I compare what the file shows to other files before and after the
+edit: symbols, imports, base classes, attribute and return types. If that is unchanged, only its own call sites
+are resolved again; otherwise all of them are. My first version tracked an affected set by name, which stopped
+being enough once types could travel through several files.
 A derivation is still an argument, so I tested it. `tests/test_incremental.py` edits, deletes and adds
 files, then asserts that the incremental index is identical, table for table, to a from-scratch
 build. That property test is the proof I can point to. On FastAPI scale, a no-op re-index takes 0.7 s
-against 4.9 s for a full build. I have not measured the time after a real commit, so I don't quote
-one.
+against 4.9 s for a full build. After a one-file edit it takes 0.9 s, or
+1.4 s if other files can see the change.
 
 ### 4. Why is the equal-token-budget comparison fair?
 
@@ -135,7 +138,7 @@ budget, which is what the model sees. Both systems share the tokenizer, BM25, th
 difference is the unit. For chunks, I take the top-ranked chunks until the budget is spent. For
 CodeGraph, I measure exactly what `ask` sends: seeds plus graph expansion, packed in tiers. The metric
 is the share of reference symbols in the context. The ablation is my strongest fairness check. With
-only the full-source tier, CodeGraph reaches 0.691 at 2k tokens and 0.729 at 4k and 8k. So the gain
+only the full-source tier, CodeGraph reaches 0.748 at 2k tokens and 0.771 at 4k and 8k. So the gain
 comes from expansion and tiered packing, not just from more text. I also publish the unequal top-5
 table so readers can see that chunks win on recall there.
 
@@ -148,7 +151,7 @@ went from 0.514 to 0.800. Three things keep it honest. The prior targets a mecha
 question, and I applied it to both systems. I tuned no other parameter on those 35 questions. And
 the labels were written from the source before any retriever existed. The real test was a held-out
 repo: 30 Starlette questions, labelled before any retriever ran on it, with the same code and
-defaults. The advantage held there (0.939 vs 0.778 at 2k tokens, hybrid). It is still two repos and
+defaults. The advantage held there (0.906 vs 0.789 at 2k tokens, hybrid). It is still two repos and
 my own labels, so I present it as a measurement, not a general law.
 
 ### 6. Both systems hallucinated zero symbols. What does that mean?
@@ -252,9 +255,9 @@ for the same reason.
 ### 13. What would you do differently?
 
 Three things. First, I would run the graph precision check, `eval-trace`, before building retrieval,
-routing, monitoring and the shield on top of the graph. I ran it last; it came back at 93.5% precision,
-but it also showed that 82% of the missed edges are implicit calls, which I would have modelled from the
-start had I known. Second, I would write the harder
+routing, monitoring and the shield on top of the graph. I ran it last; it came back at 93.5% precision
+but only 52.2% recall, because 82% of the missed edges were implicit calls. Modelling those took recall to
+80.2%, and I would have done it from the start had I known. Second, I would write the harder
 benchmark earlier. My first 35 httpx questions produced only one cheap-tier failure, so the learned
 router could not train on them. I added 30 hard questions afterwards. Architecture and cross-module questions would have given it real
 signal, and would have exposed the rule router's miscalibration sooner. Third, I would turn each
@@ -263,10 +266,9 @@ correct the framing after the numbers came in.
 
 ### 14. What is the biggest limitation?
 
-The biggest limitation is graph recall. Against runtime traces of httpx's test suite, precision is
-93.5%, but recall is 52.2%: the static graph sees calls written as call expressions (86.0% recall on
-those) and misses implicit ones, such as dunder methods behind `with`, `[]` and `in`, and property reads.
-Those are 82% of the misses. `exact` edges are also only 79.1% precise, because a `self.` call in a base
+The biggest limitation is that the graph depends on type hints. On httpx, which is fully annotated, recall
+against runtime traces is 80.2% at 95.2% precision. In code without annotations, calls on untyped values
+stay unresolved: FastAPI resolves 46% of its internal call sites. `exact` edges are also only 79.1% precise, because a `self.` call in a base
 class resolves to the base method while runtime dispatches to a subclass override. The second limitation
 is sample size. Retrieval uses 35 and 30 questions on two repos, with labels I wrote. Answer quality
 is essentially tied with chunk RAG. The router rests on 65 questions, the red team on 20 questions per
@@ -278,9 +280,9 @@ two repos, and the monitoring is a detector evaluated on a simulator.
 
 ## Honest limitations
 
-- **Recall misses implicit calls.** 82% of the missed runtime edges are protocol methods (such as
-  `with`, `[]` and `in`), property reads, or other calls with no call syntax, which a graph built
-  from call expressions cannot see (RESULTS: Graph accuracy against runtime traces).
+- **Recall depends on type hints.** A call on a value whose type the code does not show gets no edge, or a
+  labelled guess. The 80.2% was measured on one fully annotated repository (RESULTS: Graph accuracy
+  against runtime traces).
 - **`exact` edges are 79.1% precise.** A `self.` call in a base class resolves to the base method,
   but at runtime dispatch goes to a subclass override (RESULTS: Graph accuracy against runtime
   traces).
@@ -327,28 +329,28 @@ two repos, and the monitoring is a detector evaluated on a simulator.
 |---|---|---|
 | httpx symbols / call sites | 1,289 / 4,169 | RESULTS: Call graph; DESIGN §7.3 |
 | FastAPI symbols / call sites | 8,723 / 24,792 | RESULTS: Call graph |
-| Graph precision, httpx (lower bound) | 93.5% | RESULTS: Graph accuracy against runtime traces |
-| Graph recall, httpx | 52.2% (1,552 of 2,971) | RESULTS: Graph accuracy against runtime traces |
-| Graph recall on explicit call expressions, httpx | 86.0% (1,552 of 1,805) | RESULTS: Graph accuracy against runtime traces |
-| Internal resolution, httpx | 74.8% (was 60.3%) | RESULTS: Call graph; DESIGN §7.3 |
+| Graph precision, httpx (lower bound) | 95.2% | RESULTS: Graph accuracy against runtime traces |
+| Graph recall, httpx | 80.2% (2,382 of 2,971); 52.2% before implicit calls | RESULTS: Graph accuracy against runtime traces |
+| Implicit edges, httpx | 99.4% precise (792 edges) | RESULTS: Graph accuracy against runtime traces |
+| Internal resolution, httpx | 76.5% (was 60.3%) | RESULTS: Call graph; DESIGN §7.3 |
 | Internal resolution, FastAPI | 45.8% (was 30.6%) | RESULTS: Call graph; DESIGN §7.3 |
-| Heuristic edges, httpx | 1,224 to 98 | DESIGN §7.3 |
+| Heuristic edges, httpx | 1,224 to 31 | DESIGN §7.3 |
 | Full index, httpx / FastAPI | 0.6 s / 4.9 s | RESULTS: Call graph |
 | No-op re-index, httpx / FastAPI | 0.02 s / 0.7 s | RESULTS: Call graph |
-| Equal budget, 2k: CodeGraph vs chunks | 0.890 vs 0.633 | RESULTS: Retrieval, equal token budget |
+| Equal budget, 2k: CodeGraph vs chunks | 0.905 vs 0.633 | RESULTS: Retrieval, equal token budget |
 | Equal budget, 4k: CodeGraph vs chunks | 0.962 vs 0.838 | RESULTS: Retrieval, equal token budget |
 | Equal budget, 8k: CodeGraph vs chunks | 0.991 vs 0.905 | RESULTS: Retrieval, equal token budget |
-| Full-source tier only, 2k / 4k / 8k | 0.691 / 0.729 / 0.729 | RESULTS: Retrieval, equal token budget |
-| Gain at 2k on httpx | 41% more symbols | RESULTS: Retrieval, equal token budget |
-| Starlette 2k, hybrid: CodeGraph vs chunks | 0.939 vs 0.778 (+21%) | RESULTS: Held-out repository |
-| Starlette 2k, BM25: CodeGraph vs chunks | 0.783 vs 0.578 (+35%) | RESULTS: Held-out repository |
+| Full-source tier only, 2k / 4k / 8k | 0.748 / 0.771 / 0.771 | RESULTS: Retrieval, equal token budget |
+| Gain at 2k on httpx | 43% more symbols | RESULTS: Retrieval, equal token budget |
+| Starlette 2k, hybrid: CodeGraph vs chunks | 0.906 vs 0.789 (+15%) | RESULTS: Held-out repository |
+| Starlette 2k, BM25: CodeGraph vs chunks | 0.761 vs 0.589 (+29%) | RESULTS: Held-out repository |
 | Starlette 4k / 8k, hybrid, CodeGraph | 1.000 / 1.000 | RESULTS: Held-out repository |
 | Starlette top-5 symbol recall | 0.967 vs 0.867 (chunks vs cards) | RESULTS: Held-out repository |
 | Starlette top-5 tokens | 4,268 vs 1,479 | RESULTS: Held-out repository |
 | Test-file prior weight | ×0.35 | RESULTS: What moved the numbers |
 | Misses with test functions in top 5 | 17 of 35 | RESULTS: What moved the numbers |
 | Card hit@5, BM25, before / after prior | 0.514 / 0.800 | RESULTS: What moved the numbers |
-| Chunk size vs card | about 3.6× | RESULTS: Retrieval, ranking quality |
+| Chunk size vs card | about 3.3× | RESULTS: Retrieval, ranking quality |
 | Chunk / card count (httpx) | 179 / 1,289 | RESULTS: Retrieval |
 | Embedding time, 1,289 cards on CPU | 342 s | RESULTS: Answer pipeline |
 | PSI bias with no shift | about 0.22 (k−1)/n | RESULTS: Production monitoring |

@@ -2,16 +2,16 @@
  "questions": 35,
  "k": 5,
  "embedder": "jinaai/jina-embeddings-v2-base-code",
- "index_build_s": 0.53,
+ "index_build_s": 237.87,
  "cards": 1289,
  "chunks": 179,
  "rank": {
   "cards/bm25": {
-   "recall": 0.6429,
+   "recall": 0.6476,
    "hit": 0.8,
    "file_recall": 0.9286,
-   "mrr": 0.5144,
-   "tokens": 1420.6857
+   "mrr": 0.5455,
+   "tokens": 1508.4571
   },
   "chunks/bm25": {
    "recall": 0.7905,
@@ -21,11 +21,11 @@
    "tokens": 4615.2571
   },
   "cards/dense": {
-   "recall": 0.7476,
+   "recall": 0.7619,
    "hit": 0.9429,
-   "file_recall": 0.9,
-   "mrr": 0.7057,
-   "tokens": 1130.2857
+   "file_recall": 0.9143,
+   "mrr": 0.7452,
+   "tokens": 1291.4571
   },
   "chunks/dense": {
    "recall": 0.8476,
@@ -35,11 +35,11 @@
    "tokens": 4380.8286
   },
   "cards/hybrid": {
-   "recall": 0.7429,
-   "hit": 0.9143,
+   "recall": 0.781,
+   "hit": 0.9429,
    "file_recall": 0.9286,
-   "mrr": 0.7251,
-   "tokens": 1273.8
+   "mrr": 0.7356,
+   "tokens": 1397.6
   },
   "chunks/hybrid": {
    "recall": 0.8381,
@@ -51,14 +51,14 @@
  },
  "equal_budget_recall": {
   "chunks/hybrid@2000": 0.6333,
-  "codegraph/hybrid@2000": 0.8905,
-  "codegraph-source-only/hybrid@2000": 0.6905,
+  "codegraph/hybrid@2000": 0.9048,
+  "codegraph-source-only/hybrid@2000": 0.7476,
   "chunks/hybrid@4000": 0.8381,
   "codegraph/hybrid@4000": 0.9619,
-  "codegraph-source-only/hybrid@4000": 0.7286,
+  "codegraph-source-only/hybrid@4000": 0.7714,
   "chunks/hybrid@8000": 0.9048,
   "codegraph/hybrid@8000": 0.9905,
-  "codegraph-source-only/hybrid@8000": 0.7286
+  "codegraph-source-only/hybrid@8000": 0.7714
  },
  "per_question": [
   {
@@ -72,9 +72,9 @@
    ],
    "cards/dense": [
     "httpx._client.BaseClient._redirect_method",
+    "httpx._client.BaseClient._redirect_stream",
     "httpx._client.BaseClient._redirect_url",
     "httpx._client.BaseClient._redirect_headers",
-    "httpx._client.BaseClient._redirect_stream",
     "httpx._client.Client._send_handling_redirects"
    ],
    "cards/hybrid": [
@@ -90,23 +90,23 @@
    "cards/bm25": [
     "httpx._client.BaseClient._redirect_url",
     "httpx._models.Response.has_redirect_location",
-    "httpx._models.Response",
     "httpx._client.Client._send_handling_redirects",
-    "httpx._client.AsyncClient._send_handling_redirects"
+    "httpx._client.AsyncClient._send_handling_redirects",
+    "httpx._models.Response"
    ],
    "cards/dense": [
     "httpx._client.BaseClient._redirect_url",
     "httpx._models.Response.has_redirect_location",
+    "httpx._client.Client._send_handling_redirects",
     "httpx._models.Response.is_redirect",
-    "httpx._client.BaseClient._build_redirect_request",
     "httpx._client.BaseClient._redirect_headers"
    ],
    "cards/hybrid": [
     "httpx._client.BaseClient._redirect_url",
     "httpx._models.Response.has_redirect_location",
-    "httpx._models.Response.is_redirect",
     "httpx._client.Client._send_handling_redirects",
-    "httpx._client.AsyncClient._send_handling_redirects"
+    "httpx._client.AsyncClient._send_handling_redirects",
+    "httpx._models.Response.is_redirect"
    ]
   },
   {
@@ -129,8 +129,8 @@
     "httpx._client.BaseClient._redirect_headers",
     "httpx._client._same_origin",
     "httpx._client.BaseClient._redirect_url",
-    "httpx._client.BaseClient._build_redirect_request",
-    "httpx._models.Response.has_redirect_location"
+    "httpx._models.Response.has_redirect_location",
+    "httpx._client.BaseClient._build_redirect_request"
    ]
   },
   {
@@ -145,8 +145,8 @@
    "cards/dense": [
     "httpx._client.AsyncClient._send_handling_redirects",
     "httpx._client.Client._send_handling_redirects",
-    "httpx._client.Client._send_handling_auth",
     "httpx._client.AsyncClient._send_handling_auth",
+    "httpx._client.Client._send_handling_auth",
     "httpx._client.Client._send_single_request"
    ],
    "cards/hybrid": [
@@ -163,20 +163,20 @@
     "httpx._auth.BasicAuth",
     "httpx._auth.BasicAuth.auth_flow",
     "httpx._auth.NetRCAuth",
-    "httpx._auth.NetRCAuth.auth_flow",
-    "httpx._auth.BasicAuth._build_auth_header"
+    "httpx._auth.BasicAuth._build_auth_header",
+    "httpx._auth.NetRCAuth.auth_flow"
    ],
    "cards/dense": [
     "httpx._auth.BasicAuth._build_auth_header",
-    "httpx._auth.BasicAuth.__init__",
     "httpx._auth.BasicAuth",
+    "httpx._auth.BasicAuth.__init__",
     "httpx._auth.NetRCAuth._build_auth_header",
-    "httpx._auth"
+    "httpx._auth.BasicAuth.auth_flow"
    ],
    "cards/hybrid": [
     "httpx._auth.BasicAuth",
-    "httpx._auth.BasicAuth._build_auth_header",
     "httpx._auth.BasicAuth.auth_flow",
+    "httpx._auth.BasicAuth._build_auth_header",
     "httpx._auth.NetRCAuth",
     "httpx._auth.BasicAuth.__init__"
    ]
@@ -188,7 +188,7 @@
     "httpx._auth.DigestAuth._build_auth_header",
     "httpx._auth.DigestAuth._parse_challenge",
     "httpx._auth.DigestAuth",
-    "httpx._auth.DigestAuth.auth_flow"
+    "httpx._auth.DigestAuth.__init__"
    ],
    "cards/dense": [
     "httpx._auth.DigestAuth._parse_challenge",
@@ -199,10 +199,10 @@
    ],
    "cards/hybrid": [
     "httpx._auth.DigestAuth._parse_challenge",
-    "httpx._auth.DigestAuth",
     "httpx._auth.DigestAuth._build_auth_header",
+    "httpx._auth.DigestAuth",
     "httpx._auth.DigestAuth.auth_flow",
-    "httpx._auth._DigestAuthChallenge"
+    "httpx._auth.DigestAuth.__init__"
    ]
   },
   {
@@ -289,8 +289,8 @@
    "cards/dense": [
     "httpx._models.Response.json",
     "httpx._content.encode_json",
-    "httpx._main.validate_json",
     "httpx._models.Request.__init__",
+    "httpx._main.validate_json",
     "httpx._content.encode_request"
    ],
    "cards/hybrid": [
@@ -308,7 +308,7 @@
     "httpx._multipart.FileField",
     "httpx._multipart.MultipartStream.get_content_length",
     "httpx._multipart",
-    "httpx._multipart.FileField.render_headers"
+    "httpx._multipart.MultipartStream.__init__"
    ],
    "cards/dense": [
     "httpx._multipart",
@@ -329,10 +329,10 @@
    "id": "httpx-12",
    "cards/bm25": [
     "httpx._multipart.get_multipart_boundary_from_content_type",
+    "httpx._multipart.MultipartStream.__init__",
     "httpx._content.encode_multipart_data",
     "httpx._multipart.MultipartStream",
-    "httpx._multipart.MultipartStream.__init__",
-    "httpx._models.Request.__init__"
+    "httpx._multipart.MultipartStream.get_content_length"
    ],
    "cards/dense": [
     "httpx._multipart.get_multipart_boundary_from_content_type",
@@ -346,7 +346,7 @@
     "httpx._multipart",
     "httpx._content.encode_multipart_data",
     "httpx._multipart.MultipartStream.get_headers",
-    "httpx._multipart.MultipartStream"
+    "httpx._multipart._guess_content_type"
    ]
   },
   {
@@ -362,39 +362,39 @@
     "httpx._decoders.GZipDecoder",
     "httpx._decoders.DeflateDecoder",
     "httpx._decoders.ZStandardDecoder",
-    "httpx._decoders.GZipDecoder.__init__",
-    "httpx._decoders.GZipDecoder.decode"
+    "httpx._decoders.GZipDecoder.decode",
+    "httpx._decoders.ZStandardDecoder.decode"
    ],
    "cards/hybrid": [
     "httpx._decoders.GZipDecoder",
     "httpx._decoders.BrotliDecoder",
     "httpx._decoders.ZStandardDecoder",
-    "httpx._decoders.BrotliDecoder.__init__",
-    "httpx._decoders.BrotliDecoder.decode"
+    "httpx._decoders.ZStandardDecoder.decode",
+    "httpx._decoders.BrotliDecoder.__init__"
    ]
   },
   {
    "id": "httpx-14",
    "cards/bm25": [
     "httpx._urlparse.quote",
-    "httpx._models.Response.encoding",
     "httpx._models.Response.text",
+    "httpx._models.Response.encoding",
     "httpx._models.Response.iter_text",
     "httpx._models.Response.aiter_text"
    ],
    "cards/dense": [
     "httpx._models.Response.charset_encoding",
     "httpx._models.Response.encoding",
+    "httpx._content.encode_text",
     "httpx._models.Response.text",
-    "httpx._models.Headers.encoding",
-    "httpx._content.encode_text"
+    "httpx._models.Headers.encoding"
    ],
    "cards/hybrid": [
     "httpx._models.Response.encoding",
     "httpx._models.Response.text",
     "httpx._models.Response.iter_text",
     "httpx._models.Response.aiter_text",
-    "httpx._decoders.TextDecoder"
+    "httpx._models.Response.charset_encoding"
    ]
   },
   {
@@ -404,21 +404,21 @@
     "httpx._models.Response.aiter_lines",
     "httpx._main.main",
     "httpx._decoders.LineDecoder",
-    "httpx._decoders.LineDecoder.flush"
+    "httpx._decoders.LineDecoder.decode"
    ],
    "cards/dense": [
     "httpx._models.Response.iter_lines",
     "httpx._models.Response.aiter_lines",
     "httpx._decoders.LineDecoder",
-    "httpx._decoders.LineDecoder.flush",
+    "httpx._decoders.LineDecoder.decode",
     "httpx._decoders.LineDecoder.__init__"
    ],
    "cards/hybrid": [
     "httpx._models.Response.iter_lines",
     "httpx._models.Response.aiter_lines",
     "httpx._decoders.LineDecoder",
-    "httpx._decoders.LineDecoder.flush",
-    "httpx._decoders.LineDecoder.decode"
+    "httpx._decoders.LineDecoder.decode",
+    "httpx._decoders.LineDecoder.flush"
    ]
   },
   {
@@ -434,8 +434,8 @@
     "httpx._exceptions.HTTPError",
     "httpx._exceptions",
     "httpx._exceptions.HTTPStatusError",
-    "httpx._exceptions.NetworkError",
-    "httpx._exceptions.TransportError"
+    "httpx._models.Response.raise_for_status",
+    "httpx._exceptions.NetworkError"
    ],
    "cards/hybrid": [
     "httpx._exceptions.HTTPError",
@@ -465,8 +465,8 @@
     "httpx._transports.default._load_httpcore_exceptions",
     "httpx._transports.default.map_httpcore_exceptions",
     "httpx._exceptions.RequestError",
-    "httpx._exceptions.HTTPError",
-    "httpx._exceptions.TransportError"
+    "httpx._exceptions",
+    "httpx._exceptions.HTTPError"
    ]
   },
   {
@@ -482,15 +482,15 @@
     "httpx._config.create_ssl_context",
     "httpx._main.trace",
     "httpx._client.Client._init_transport",
-    "httpx._client.BaseClient.trust_env",
-    "httpx._config"
+    "httpx._config",
+    "httpx._client.BaseClient.trust_env"
    ],
    "cards/hybrid": [
     "httpx._config.create_ssl_context",
     "httpx._client.Client._init_transport",
     "httpx._transports.default.HTTPTransport.__init__",
     "httpx._transports.default.AsyncHTTPTransport.__init__",
-    "httpx._transports.default.HTTPTransport"
+    "httpx._main.trace"
    ]
   },
   {
@@ -498,8 +498,8 @@
    "cards/bm25": [
     "httpx._config.Timeout.__init__",
     "httpx._config.Timeout.__repr__",
+    "httpx._config.Timeout.__eq__",
     "httpx._config.Timeout",
-    "httpx._transports.default._load_httpcore_exceptions",
     "httpx._config.Timeout.as_dict"
    ],
    "cards/dense": [
@@ -507,7 +507,7 @@
     "httpx._config.Timeout.__init__",
     "httpx._config.Timeout.__repr__",
     "httpx._config.Timeout.as_dict",
-    "httpx._config.Timeout.__eq__"
+    "httpx._client.BaseClient.timeout"
    ],
    "cards/hybrid": [
     "httpx._config.Timeout.__init__",
@@ -520,15 +520,15 @@
   {
    "id": "httpx-20",
    "cards/bm25": [
+    "httpx._transports.default.AsyncHTTPTransport.__init__",
+    "httpx._transports.default.HTTPTransport.__init__",
     "httpx._transports.default.AsyncHTTPTransport",
     "httpx._transports.default.HTTPTransport",
-    "httpx._config.Limits",
-    "httpx._transports.default.AsyncHTTPTransport.__init__",
-    "httpx._transports.default.HTTPTransport.__init__"
+    "httpx._config.Limits"
    ],
    "cards/dense": [
-    "httpx._config.Limits",
     "httpx._config.Limits.__init__",
+    "httpx._config.Limits",
     "httpx._config.Limits.__repr__",
     "httpx._exceptions.PoolTimeout",
     "httpx._config.Limits.__eq__"
@@ -536,9 +536,9 @@
    "cards/hybrid": [
     "httpx._config.Limits",
     "httpx._transports.default.HTTPTransport",
+    "httpx._transports.default.AsyncHTTPTransport.__init__",
     "httpx._transports.default.AsyncHTTPTransport",
-    "httpx._config.Limits.__init__",
-    "httpx._config.Limits.__repr__"
+    "httpx._config.Limits.__init__"
    ]
   },
   {
@@ -553,9 +553,9 @@
    "cards/dense": [
     "httpx._transports.wsgi.WSGITransport.handle_request",
     "httpx._transports.wsgi",
+    "httpx._transports.default.HTTPTransport.handle_request",
     "httpx._transports.wsgi.WSGITransport.__init__",
-    "httpx._transports.wsgi.WSGITransport",
-    "httpx._transports.default.HTTPTransport.handle_request"
+    "httpx._transports.wsgi.WSGITransport"
    ],
    "cards/hybrid": [
     "httpx._transports.wsgi.WSGITransport",
@@ -575,16 +575,16 @@
     "httpx._transports.asgi.ASGIResponseStream.__init__"
    ],
    "cards/dense": [
-    "httpx._transports.asgi",
     "httpx._transports.asgi.ASGITransport.handle_async_request",
+    "httpx._transports.asgi",
     "httpx._transports.wsgi.WSGITransport.handle_request",
     "httpx._transports.asgi.ASGITransport.__init__",
     "httpx._transports.asgi.ASGITransport"
    ],
    "cards/hybrid": [
     "httpx._transports.asgi.ASGITransport",
-    "httpx._transports.asgi.ASGITransport.__init__",
     "httpx._transports.asgi.ASGITransport.handle_async_request",
+    "httpx._transports.asgi.ASGITransport.__init__",
     "httpx._transports.asgi",
     "httpx._transports.wsgi.WSGITransport.handle_request"
    ]
@@ -601,15 +601,15 @@
    "cards/dense": [
     "tests.client.test_client.hello_world",
     "tests.client.test_async_client.hello_world",
-    "tests.models.test_responses.test_response_content",
     "tests.models.test_responses.test_response",
-    "tests.models.test_responses.test_unknown_status_code"
+    "tests.conftest.app",
+    "tests.models.test_responses.test_response_content"
    ],
    "cards/hybrid": [
     "tests.client.test_redirects.ConsumeBodyTransport",
     "tests.models.test_responses.test_response",
-    "tests.models.test_responses.test_response_with_unset_request",
     "httpx._transports.mock.MockTransport",
+    "httpx._transports.mock.MockTransport.handle_request",
     "tests.client.test_auth.ConsumeBodyTransport"
    ]
   },
@@ -640,23 +640,23 @@
   {
    "id": "httpx-25",
    "cards/bm25": [
-    "httpx._client.BaseClient._redirect_url",
     "httpx._client.BaseClient._merge_url",
+    "httpx._client.BaseClient._redirect_url",
     "httpx._urls.URL.is_relative_url",
     "httpx._client.BaseClient.base_url",
-    "httpx._client.Client._transport_for_url"
+    "httpx._utils.URLPattern"
    ],
    "cards/dense": [
     "httpx._client.BaseClient.base_url",
     "httpx._urls.URL.is_relative_url",
     "httpx._client.BaseClient._merge_url",
     "httpx._models.Response.url",
-    "httpx._urls.URL.__str__"
+    "httpx._urls.URL.raw_path"
    ],
    "cards/hybrid": [
     "httpx._urls.URL.is_relative_url",
-    "httpx._client.BaseClient.base_url",
     "httpx._client.BaseClient._merge_url",
+    "httpx._client.BaseClient.base_url",
     "httpx._client.BaseClient._redirect_url",
     "httpx._urls.URL.is_absolute_url"
    ]
@@ -691,8 +691,8 @@
     "httpx._auth.Auth.auth_flow",
     "httpx._client.Client.send",
     "httpx._models.Cookies.extract_cookies",
-    "httpx._models.Cookies",
-    "httpx._client.AsyncClient.send"
+    "httpx._client.AsyncClient.send",
+    "httpx._models.Cookies"
    ],
    "cards/dense": [
     "httpx._models.Response.cookies",
@@ -723,7 +723,7 @@
     "httpx._main.print_request_headers",
     "httpx._main.print_response_headers",
     "httpx._models.Headers.get",
-    "httpx._auth.DigestAuth._get_header_value"
+    "httpx._main.format_response_headers"
    ],
    "cards/hybrid": [
     "httpx._models.Headers.__repr__",
@@ -743,17 +743,17 @@
     "httpx._multipart.DataField"
    ],
    "cards/dense": [
+    "httpx._models.Headers.__repr__",
     "httpx._models.Headers",
     "httpx._models.Headers.__init__",
     "httpx._main.format_request_headers",
-    "httpx._models.Headers.__repr__",
-    "httpx._models._normalize_header_key"
+    "httpx._main.format_response_headers"
    ],
    "cards/hybrid": [
-    "httpx._main.format_request_headers",
     "httpx._models.Headers.__repr__",
-    "httpx._multipart.DataField.render_headers",
+    "httpx._main.format_request_headers",
     "httpx._models.Headers.__getitem__",
+    "httpx._multipart.DataField.render_headers",
     "httpx._main.format_response_headers"
    ]
   },
@@ -761,24 +761,24 @@
    "id": "httpx-30",
    "cards/bm25": [
     "httpx._client.BaseClient.event_hooks",
-    "httpx._client.BaseClient",
     "httpx._client.Client._send_handling_redirects",
     "httpx._client.AsyncClient._send_handling_redirects",
+    "httpx._client.BaseClient",
     "httpx._client.BaseClient.__init__"
    ],
    "cards/dense": [
     "httpx._client.BaseClient.event_hooks",
     "httpx._transports.wsgi.WSGITransport.handle_request",
-    "httpx._models.Request.__getstate__",
     "httpx._models.Response.request",
-    "httpx._transports.default.HTTPTransport.handle_request"
+    "httpx._models.Request.__getstate__",
+    "httpx._transports.asgi.ASGITransport.handle_async_request"
    ],
    "cards/hybrid": [
     "httpx._client.BaseClient.event_hooks",
     "httpx._client.BaseClient.__init__",
     "httpx._transports.asgi.ASGITransport.handle_async_request",
     "httpx._client.Client._send_handling_redirects",
-    "httpx._transports.mock.MockTransport.handle_request"
+    "httpx._models.Response.request"
    ]
   },
   {
@@ -799,8 +799,8 @@
    ],
    "cards/hybrid": [
     "httpx._main.print_response",
-    "httpx._main",
     "httpx.main",
+    "httpx._main",
     "httpx._main.print_response_headers",
     "httpx._main.main"
    ]
@@ -809,17 +809,17 @@
    "id": "httpx-32",
    "cards/bm25": [
     "httpx._client.Client.close",
-    "httpx._client.Client._transport_for_url",
     "httpx._transports.asgi.ASGITransport",
+    "httpx._client.Client._transport_for_url",
     "httpx._client.AsyncClient._transport_for_url",
     "httpx._client.Client.__enter__"
    ],
    "cards/dense": [
     "httpx._client.AsyncClient.__aexit__",
     "httpx._client.AsyncClient.aclose",
-    "httpx._client.Client.close",
     "httpx._transports.base.AsyncBaseTransport.__aexit__",
-    "httpx._transports.base.AsyncBaseTransport.aclose"
+    "httpx._client.Client.close",
+    "httpx._client.Client.__exit__"
    ],
    "cards/hybrid": [
     "httpx._client.Client.close",
@@ -843,14 +843,14 @@
     "httpx._models.Response.num_bytes_downloaded",
     "httpx._client.BoundSyncStream",
     "httpx._exceptions.ReadTimeout",
-    "httpx._client.BoundSyncStream.close"
+    "httpx._main.trace"
    ],
    "cards/hybrid": [
     "httpx._models.Response.elapsed",
     "httpx._client.BoundSyncStream",
-    "httpx._client.BoundSyncStream.close",
     "httpx._client.BoundAsyncStream",
-    "httpx._client.BoundAsyncStream.aclose"
+    "httpx._client.BoundSyncStream.close",
+    "httpx._models.Response"
    ]
   },
   {
@@ -863,10 +863,10 @@
     "httpx._transports.default"
    ],
    "cards/dense": [
-    "httpx._transports.base.BaseTransport",
     "httpx._transports.default.HTTPTransport.handle_request",
+    "httpx._transports.base.BaseTransport",
+    "httpx._client.Client._send_single_request",
     "httpx._transports.default.ResponseStream",
-    "httpx._client.BoundSyncStream",
     "httpx._transports.default.ResponseStream.__init__"
    ],
    "cards/hybrid": [
@@ -874,7 +874,7 @@
     "httpx._transports.default.ResponseStream.__init__",
     "httpx._transports.default.AsyncResponseStream.__init__",
     "httpx._transports.default.ResponseStream",
-    "httpx._transports.default.HTTPTransport"
+    "httpx._transports.default.AsyncHTTPTransport.handle_async_request"
    ]
   },
   {
@@ -889,9 +889,9 @@
    "cards/dense": [
     "httpx._models.Request",
     "httpx._models.Request.__init__",
-    "httpx._models.Request.read",
+    "httpx._models.Request._prepare",
     "httpx._content.encode_request",
-    "httpx._models.Request._prepare"
+    "httpx._models.Request.read"
    ],
    "cards/hybrid": [
     "httpx._models.Request._prepare",
