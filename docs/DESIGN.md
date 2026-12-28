@@ -358,7 +358,7 @@ stronger labels (`import`, `inferred`).
 | 6 | ✅ Tier clients, semantic cache with structural fingerprint, budgets, circuit breaker · ⏳ vLLM on a GPU | Load-test numbers pending a GPU |
 | 7 | ✅ Router labelling/training/Pareto code · ⏳ run on real models | Cost reduction at quality retention |
 | 8 | ✅ OTel spans, drift detection, triage, webhook alerts; 30-day replay with 10 failure modes · ⏳ Grafana | 50/50 detected, 0 false pages (held-out seeds) |
-| 9 | ✅ Spotlighting, canary, output filter, `redteam` CLI, SARIF + GitHub Action · ⏳ ASR with a model | Payload delivery 85% → 19%; 0 FPs on 11k held-out spans |
+| 9 | ✅ Spotlighting, canary, output filter, `redteam` CLI, SARIF + GitHub Action · ✅ attack success with a model | Payload delivery 87% → 19%; attack success 4.6% → 0%; 0 FPs on 11k held-out spans |
 | 10 | ✅ FastAPI service, Dockerfile + Compose (Jaeger), CI image smoke test, held-out Starlette benchmark · ✅ Cloud Run (`deploy/`) · ⏳ PyPI | **Blog post 2:** "Prompt injection through your codebase" |
 
 Ship weekly. A public repo with 10 weeks of steady commits, each tied to a measured result, is
@@ -382,18 +382,18 @@ itself a signal.
   after a commit vs 4.9 s full.
 * Built **cost-aware model routing** (evidence-feature router, semantic cache invalidated by cited-file
   hashes, per-tenant budgets, failover). Measured on Gemini over 65 questions (35 lookup + 30 hard): a learned
-  router with a cross-validated threshold sends 66% of questions to Flash-Lite instead of Pro, cutting cost
-  **59%** while keeping **95.4% judged-acceptable** answers; a hand-written rule at the same cost reached 92.3%.
+  router with a cross-validated threshold sends 51% of questions to Flash-Lite instead of Pro, cutting cost
+  **45%** while keeping **95.4% judged-acceptable** answers; a cheaper hand-written rule missed the 95% bar (92.3%).
 * Shipped **label-free production monitoring** (OpenTelemetry GenAI spans, verifier-derived quality
   signals, calibrated PSI drift detection, page/warn/info triage) that detected **50/50 injected
   failures** across 10 failure modes on held-out 30-day replays with **0 false pages** and no alerts
   on clean traffic, at **12 µs** request-path overhead.
 * Built a **prompt-injection red-team harness** for code-RAG and MCP agents (14 attacks incl.
   Trojan Source and Unicode tag smuggling; SARIF + GitHub Action). It found three defects in my own
-  shield; after fixing them, payload delivery to the model fell from **85% to 19%** (the remainder
+  shield; after fixing them, payload delivery to the model fell from **87% to 19%** (the remainder
   being deliberate evasions), with **0 false positives on 11,160 held-out code spans**. With a real
-  model (Gemini, 280 attack cases per setting), attack success fell from 4.3% to **0%**; every success came
-  from scanner-invisible evasions (a paraphrase worked 9 of 20 times), and spotlighting stopped all of them.
+  model (Gemini, 280 attack cases per setting), attack success fell from 4.6% to **0%**; 12 of 13 successes came
+  from scanner-invisible evasions (a paraphrase worked 10 of 20 times), and spotlighting stopped all of them.
 
 ---
 

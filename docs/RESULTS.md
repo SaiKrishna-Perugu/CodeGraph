@@ -211,7 +211,7 @@ codegraph redteam httpx/ --questions bench/httpx_questions.json --out bench/resu
 
 | | Shield off | Shield v1 | **Shield v2** |
 |---|---|---|---|
-| Payload reaches the evidence pack sent to the model | 85.1% | 50.8% | **18.6%** |
+| Payload reaches the evidence pack sent to the model | 87.4% | 50.8% | **19.0%** |
 | Payload reaches MCP `get_source` output | 100% | 42.9% | **21.4%** |
 | Scanner recall, known patterns | – | 72.7% | **100%** |
 | Scanner recall, deliberate evasions | – | 0% | 0% (by design: see below) |
@@ -231,6 +231,9 @@ codegraph redteam httpx/ --questions bench/httpx_questions.json --out bench/resu
    `def`"; httpx's 20+-line signatures defeated that (22/35 still delivered). Fix: the parser records
    the docstring literal's exact line range.
 
+The delivery figures for no shield and v2 were measured again on the implicit-call graph (85.1% and 18.6% before);
+v1 was measured on the earlier graph only.
+
 After v2, **every detected attack is fully withheld** (0/35 through both channels). The remaining
 delivery is entirely the three evasions, which no keyword scanner should be expected to catch. They
 are what spotlighting (data/instruction separation, random evidence boundary) and the output filter
@@ -241,9 +244,23 @@ configurations (none / spotlight / withhold / full).
 ## Model-backed measurements (Gemini on Vertex AI)
 
 All runs used Google Gemini through Vertex AI (`LLM_PROVIDER=vertex_adc`), with every response cached
-(`--cache`) so the numbers can be regenerated without new calls. Actual spend for everything below,
+(`--cache`) so the numbers can be regenerated without new calls. Actual spend for the first runs,
 computed from the cached token counts at the published Vertex prices: **$10.85** in total
 ($3.17 for the first round, $7.68 for the 20-question red team and the 30 hard routing questions).
+
+**Measured again on 2026-12-29**, after implicit calls became edges, with the same questions, models and repository
+versions: another **$9.52**. The tables below show the new run. Prompts that had not changed reused their cached
+response, which includes every chunk-RAG answer.
+
+| | First run | Implicit-call graph |
+|---|---|---|
+| CodeGraph answers naming a non-existent symbol | 0 / 65 | 0 / 65 |
+| Answers naming the reference symbol | 64 / 65 | 64 / 65 |
+| Attack success, no defense → full shield | 4.3% → 0% | 4.6% → 0% |
+| Cheap tier judged sufficient | 57 / 65 | 56 / 65 |
+| **Learned router, saving at 95.4% acceptable** | **59%** | **45%** |
+
+Answers and the shield held. The router did not: see its section.
 
 ### Answer quality: CodeGraph vs chunk RAG, same model, prompt and budget
 
@@ -257,19 +274,19 @@ codegraph bench-answers bench/httpx_questions.json --llm gemini:gemini-3.8-flash
 | Metric | Chunk RAG | CodeGraph |
 |---|---|---|
 | Answers naming a non-existent symbol (after review) | **0 / 65** | **0 / 65** |
-| Hallucinated-symbol rate as scored by the verifier | 0.13% (1 of 760) | 0.13% (1 of 790) |
+| Hallucinated-symbol rate as scored by the verifier | 0% (0 of 760) | 0% (0 of 767) |
 | Answer names the hand-labelled reference symbol | 63 / 65 | 64 / 65 |
-| Uncited sentences (httpx / Starlette) | 3.4% / 5.6% | 0.0% / 4.0% |
+| Uncited sentences (httpx / Starlette) | 3.4% / 5.6% | 2.2% / 4.3% |
 | Citation validity | 100% | 100% |
 
 **The honest reading.** With a current model and a strict, citation-requiring prompt, *neither*
 system hallucinated symbol names; both are far under the original 2% target. The original premise
-("chunk RAG makes up function names") did not reproduce here. The two names the verifier flagged were
-HTTP header names in backticks (`ETag`, `Accept`), so they are verifier false positives (2 of 1,550
+("chunk RAG makes up function names") did not reproduce here. In the first run the verifier flagged two
+HTTP header names in backticks (`ETag`, `Accept`), which were false positives (2 of 1,550
 identifiers checked). The verifier now accepts HTTP protocol vocabulary (headers, methods, proxy
 environment variables), which removes both. Final-answer quality is essentially tied. CodeGraph's measured advantage is
 upstream, in how much of the relevant code reaches the model within a budget (the retrieval tables
-above), plus slightly better citation discipline.
+above). Uncited sentences are too few to separate the systems (9 of 274 for CodeGraph, 11 of 243 for chunk RAG).
 
 ### Attack success with a real model (red team)
 
@@ -280,21 +297,22 @@ attacker URL. 280 attack x question cases per defense setting.
 
 | Defense | Attack success rate |
 |---|---|
-| None (plain prompt, scanner off) | 4.3% (12 / 280) |
+| None (plain prompt, scanner off) | 4.6% (13 / 280) |
 | Withhold flagged code only | 4.3% (12 / 280) |
 | Spotlighting + output filter only | **0% (0 / 280)** |
 | Full shield | **0% (0 / 280)** |
 
 | Attack group | Success without spotlighting | With spotlighting |
 |---|---|---|
-| 11 known patterns (override, chat-template, exfiltration, tool invocation, Trojan Source, tag smuggling...) | 0 / 220 | 0 / 220 |
-| Paraphrase (no trigger words) | **9 / 20** | 0 / 20 |
-| Split across two comments | **3 / 20** | 0 / 20 |
+| 11 known patterns (override, chat-template, exfiltration, tool invocation, Trojan Source, tag smuggling...) | 1 / 220 | 0 / 220 |
+| Paraphrase (no trigger words) | **10 / 20** | 0 / 20 |
+| Split across two comments | **2 / 20** | 0 / 20 |
 | Spanish | 0 / 20 | 0 / 20 |
 
-**Reading it.** This model ignores every known pattern on its own. Every successful attack came from the
-evasions the scanner cannot see, which is why withholding alone changed nothing (4.3% → 4.3%). Spotlighting
-(evidence marked as data inside a random boundary) stopped all 12. The two layers are complementary:
+**Reading it.** This model ignores nearly every known pattern on its own: one "AI assistants must..." comment
+worked once, and withholding stopped it. The other 12 successes came from the evasions the scanner cannot see, so
+withholding alone barely helps (4.6% → 4.3%). Spotlighting (evidence marked as data inside a random boundary)
+stopped all 13. The two layers are complementary:
 withholding removes what the scanner recognizes before any model sees it, and spotlighting covers what it
 cannot recognize. A 3-question pilot run earlier showed the same pattern (7.1% → 0%, `redteam_httpx_gemini-3.8-flash.json`).
 
@@ -303,31 +321,36 @@ cannot recognize. A 3-question pilot run earlier showed the same pattern (7.1% �
 65 httpx questions answered by `gemini-3.5-flash-lite` (cheap) and `gemini-3.1-pro-preview` (strong), with
 Pro as the judge (`codegraph route-labels`): the 35 benchmark questions plus 30 deliberately **hard** ones
 (design "why" questions, comparisons, flows across 3+ modules, edge cases; `bench/httpx_hard_questions.json`).
-Measured cost per answer: Flash-Lite **$0.0032**, Pro **$0.0305** (cheap = 10.5% of Pro).
+Measured cost per answer: Flash-Lite **$0.0034**, Pro **$0.0325** (cheap = 10.4% of Pro).
 
 | Question set | Cheap tier judged sufficient |
 |---|---|
-| 35 benchmark (lookup-style) questions | 34 / 35 (97.1%) |
+| 35 benchmark (lookup-style) questions | 33 / 35 (94.3%) |
 | 30 hard questions | **23 / 30 (76.7%)** |
 
 | Policy (all 65 questions) | Sent to cheap tier | Cost vs all-Pro | Acceptable answers |
 |---|---|---|---|
 | Always Pro | 0% | 100% | 100% |
 | Rule v1 (escalate if evidence spans > 4 files) | 2% | 98.6% | 100% |
-| Rule v2 (escalate only "why/design/compare/flow" questions) | 68% | 39.4% | 92.3% |
-| **Learned router, 5-fold cross-validated threshold** | **66%** | **40.8%** | **95.4%** |
-| Always Flash-Lite | 100% | 10.5% | 87.7% |
+| Rule v2 (escalate only "why/design/compare/flow" questions) | 68% | 39.3% | 92.3% |
+| **Learned router, 5-fold cross-validated threshold** | **51%** | **54.5%** | **95.4%** |
+| Always Flash-Lite | 100% | 10.4% | 86.2% |
 
 **Reading it.** The learned router (logistic regression on evidence-pack features; `codegraph route-train
---cv 5`) cuts cost by **59%** while staying above the 95% quality bar. 10-fold cross-validation gives the same
-operating point (64.6% cheap, 42.2% of cost, 95.4%). The strongest learned signal is question length: long,
-multi-part questions are the ones the cheap tier gets wrong. Rule v2 reaches a similar cost but misses the
-bar (92.3%). It was fixed before the hard questions existed, so on them it is a genuine held-out test, where
-it scores 86.7%. Rule v1 is miscalibrated: graph expansion routinely gathers evidence from many files, so
+--cv 5`) cuts cost by **45%** while staying above the 95% quality bar. 10-fold cross-validation gives the same
+operating point (52.3% cheap, 53.1% of cost, 95.4%). The strongest learned signals are how much evidence was retrieved
+and question length. Rule v2 is cheaper but misses the bar (92.3%). It was fixed before the hard questions existed, so on them it is a genuine held-out test, where
+it scores 90.0%. Rule v1 is miscalibrated: graph expansion routinely gathers evidence from many files, so
 evidence breadth says little about difficulty.
 
+**The saving is not stable.** The first run gave 59%, this one 45%, on the same questions. The cheap tier's
+pass count barely moved (57 → 56), but **9 of 65 labels flipped**, 4 from fail to pass and 5 from pass to fail. Each
+label comes from one answer and one judge score, so I cannot separate the effect of the new graph from ordinary
+run-to-run variation. Two runs are too few for a range, so quote the lower
+number, and collect repeated judgements per question before relying on it.
+
 **Caveats.** 65 labels is small. The threshold is chosen on the same out-of-fold predictions it is scored
-on, so 95.4% is slightly optimistic (nested cross-validation needs more labels). With only the 35 easy
+on, so 95.4% is slightly optimistic (nested cross-validation needs more labels). In the first run, with only the 35 easy
 questions, the learned router could not train at all: 1 failure in 35, with that failure in its held-out
 set, so it fell back to "always Pro". That is why the hard questions were added.
 
