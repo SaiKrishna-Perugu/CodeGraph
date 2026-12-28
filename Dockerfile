@@ -2,7 +2,7 @@
 # EMBED=1 adds the local code-embedding stack (fastembed/onnxruntime, model downloaded on first `embed`).
 # Dependencies come from uv.lock and the base images are pinned by digest, so a rebuild gives the same result.
 FROM ghcr.io/astral-sh/uv:0.12.5 AS uv
-FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
 
 ARG EMBED=0
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 UV_NO_CACHE=1 UV_PYTHON_DOWNLOADS=never PATH=/app/.venv/bin:$PATH
