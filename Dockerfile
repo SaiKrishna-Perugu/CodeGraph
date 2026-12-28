@@ -1,7 +1,7 @@
 # CodeGraph API image. Build: docker build -t codegraph .
 # EMBED=1 adds the local code-embedding stack (fastembed/onnxruntime, model downloaded on first `embed`).
 # Dependencies come from uv.lock and the base images are pinned by digest, so a rebuild gives the same result.
-FROM ghcr.io/astral-sh/uv:0.12.5 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
 FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 
 ARG EMBED=0
