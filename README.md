@@ -86,9 +86,16 @@ curl -X POST localhost:8000/v1/ask -H 'content-type: application/json' \
 open http://localhost:16686                                          # traces in Jaeger (service "codegraph")
 ```
 
-The repository is mounted read-only; the index lives in a volume. Set `CODEGRAPH_LLM=anthropic` and
-`ANTHROPIC_API_KEY` for synthesized answers, and `CODEGRAPH_API_KEYS="team:key"` plus
-`CODEGRAPH_DAILY_USD` for per-tenant auth and spend caps. API docs are served at `/docs`.
+The repository is mounted read-only; the index lives in a volume. Compose publishes the ports on this
+computer only. Set `CODEGRAPH_LLM=anthropic` and `ANTHROPIC_API_KEY` (or `CODEGRAPH_LLM=gemini:<model>` and
+`GEMINI_API_KEY`) for synthesized answers. API docs are served at `/docs`.
+
+**Before others can reach it**, set `CODEGRAPH_API_KEYS="team:key"`: outside localhost the server does not
+start without keys. `CODEGRAPH_DAILY_USD` caps model spend per team, and `CODEGRAPH_PRICES="model=in/out"`
+(USD per million tokens) adds prices for models CodeGraph does not know. See [SECURITY.md](https://github.com/SaiKrishna-Perugu/CodeGraph/blob/main/SECURITY.md).
+
+**Google Cloud Run:** `PROJECT=<project-id> bash deploy/cloudrun.sh` builds the image with the sample repository
+in [`examples/sample-shop`](https://github.com/SaiKrishna-Perugu/CodeGraph/tree/main/examples/sample-shop) and deploys it as a private service that scales to zero.
 
 | Endpoint | What it returns |
 |---|---|
@@ -165,7 +172,7 @@ codegraph observe overhead                   # request-path cost of telemetry
 ### Security scanning and red-teaming
 
 ```bash
-codegraph scan . --exclude "tests/*" --sarif codegraph.sarif --fail-on injection   # CI gate, no model needed
+codegraph scan . --exclude "tests/*" --exclude "examples/*" --sarif codegraph.sarif --fail-on injection   # CI gate, no model needed
 codegraph redteam path/to/repo --questions bench/httpx_questions.json             # copies the repo; never modifies it
 ```
 

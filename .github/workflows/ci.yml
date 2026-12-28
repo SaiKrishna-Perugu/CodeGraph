@@ -2,6 +2,8 @@ name: ci
 on:
   push:
   pull_request:
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ${{ matrix.os }}
@@ -26,15 +28,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build image
-        run: docker build -t codegraph .
+        run: |
+          docker build -t codegraph .
+          docker build -t codegraph-shop -f deploy/cloudrun.Dockerfile --build-arg BASE=codegraph .
       - name: Smoke test - index this repo inside the container and query the API
         run: |
-          docker run -d --name cg -p 8000:8000 -v "$PWD:/repo:ro" codegraph
+          if docker run --rm -v "$PWD:/repo:ro" codegraph; then echo "started without API keys"; exit 1; fi
+          docker run --rm codegraph python -c "import google.genai, anthropic"
+          docker run -d --name cg -p 8000:8000 -e CODEGRAPH_API_KEYS=ci:k1 -v "$PWD:/repo:ro" codegraph
           for i in $(seq 1 90); do curl -fs localhost:8000/health && break; sleep 2; done
-          curl -fs "localhost:8000/v1/symbols/index_repo/callers" | tee callers.json
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8000/v1/stats)" = 401
+          curl -fs -H 'X-API-Key: k1' "localhost:8000/v1/symbols/index_repo/callers" | tee callers.json
           grep -q '"symbol":"codegraph.indexer.index_repo"' callers.json
-          curl -fs -X POST localhost:8000/v1/ask -H 'content-type: application/json' \
+          curl -fs -X POST localhost:8000/v1/ask -H 'X-API-Key: k1' -H 'content-type: application/json' \
             -d '{"question": "Who calls `index_repo`?"}' | grep -q '"route":"graph"'
+          docker run -d --name shop -p 8001:8000 -e CODEGRAPH_API_KEYS=ci:k1 codegraph-shop
+          for i in $(seq 1 30); do curl -fs localhost:8001/health && break; sleep 1; done
+          curl -fs -H 'X-API-Key: k1' localhost:8001/v1/symbols/Inventory.reserve/callers | grep -q CheckoutService.checkout
       - name: Container logs
         if: always()
         run: docker logs cg | tail -20

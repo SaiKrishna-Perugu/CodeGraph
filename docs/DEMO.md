@@ -108,7 +108,7 @@ Who calls Client.send? Use the codegraph tools and cite file and line.
 **Type:**
 
 ```powershell
-codegraph scan . --exclude "tests/*" --sarif codegraph.sarif --fail-on injection
+codegraph scan . --exclude "tests/*" --exclude "examples/*" --sarif codegraph.sarif --fail-on injection
 ```
 
 **Say:** "The same tool scans for secrets and prompt-injection in code comments, and writes SARIF for CI. In our red-team run, the share of planted payloads reaching the model dropped from 85.1 percent to 18.6 percent with the shield on."

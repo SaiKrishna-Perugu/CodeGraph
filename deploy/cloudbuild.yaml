@@ -1,0 +1,11 @@
+steps:
+  - name: gcr.io/cloud-builders/docker
+    env: [DOCKER_BUILDKIT=1]
+    args: [build, -t, "${_IMAGE}-base", .]
+  - name: gcr.io/cloud-builders/docker
+    env: [DOCKER_BUILDKIT=1]
+    args: [build, -t, "${_IMAGE}", -f, deploy/cloudrun.Dockerfile, --build-arg, "BASE=${_IMAGE}-base", .]
+images: ["${_IMAGE}"]
+timeout: 900s
+options:
+  logging: CLOUD_LOGGING_ONLY

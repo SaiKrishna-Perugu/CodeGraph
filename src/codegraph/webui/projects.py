@@ -266,7 +266,7 @@ class ProjectRegistry:
                 commit = self._git(["rev-parse", "--short", "HEAD"], cwd=clone).strip() or None
                 self._update(pid, commit=commit)
             self._update(pid, status="indexing", message="Parsing and building the call graph")
-            with Store(p.db) as store:
+            with Store(p.db, rebuild=True) as store:
                 report = index_repo(p.root, store, exclude=p.exclude, progress=lambda n, m: self._set_progress(pid, n, m))
                 self._progress.pop(pid, None)
                 if p.embed:

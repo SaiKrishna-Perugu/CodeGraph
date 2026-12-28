@@ -10,8 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # Dogfood the action on this repository. tests/ holds deliberate attack fixtures and fake secrets.
+      # Dogfood the action on this repository. tests/ and examples/ hold deliberate attack fixtures and fake secrets.
       - uses: ./
         with:
-          exclude: "tests/*"
+          exclude: "tests/* examples/*"
           fail-on: injection

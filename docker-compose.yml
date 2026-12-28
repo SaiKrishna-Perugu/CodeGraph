@@ -9,7 +9,7 @@ services:
   codegraph:
     build: .
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"  # this computer only; set CODEGRAPH_API_KEYS before opening it further
     volumes:
       - ${REPO:-.}:/repo:ro          # read-only: the indexer never writes to the repository
       - codegraph-data:/data
@@ -17,6 +17,8 @@ services:
       CODEGRAPH_LLM: ${CODEGRAPH_LLM:-none}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       CODEGRAPH_API_KEYS: ${CODEGRAPH_API_KEYS:-}
+      CODEGRAPH_ALLOW_NO_AUTH: "1"   # fine while the port above is bound to 127.0.0.1
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       CODEGRAPH_DAILY_USD: ${CODEGRAPH_DAILY_USD:-}
       CODEGRAPH_OTEL: otlp
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
@@ -29,8 +31,8 @@ services:
     environment:
       COLLECTOR_OTLP_ENABLED: "true"
     ports:
-      - "16686:16686"   # UI
-      - "4318:4318"     # OTLP/HTTP
+      - "127.0.0.1:16686:16686"   # UI
+      - "127.0.0.1:4318:4318"     # OTLP/HTTP
 
 volumes:
   codegraph-data:

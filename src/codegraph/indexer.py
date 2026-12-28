@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import time
+import uuid
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -133,6 +134,8 @@ def index_repo(
         store.insert_cards(build_cards(pf, symbols, text.splitlines(), withheld))
 
     report.calls_resolved = _resolve_affected(store, fresh, touched_names, touched_modules, everything=full)
+    if fresh or report.deleted or full:  # open servers rebuild their search index when this changes
+        store.conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES ('index_version', ?)", (uuid.uuid4().hex,))
     store.set_meta("indexed_at", str(int(time.time())))
     store.commit()
     report.seconds = time.perf_counter() - t0
