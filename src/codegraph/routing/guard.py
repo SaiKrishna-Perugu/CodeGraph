@@ -7,6 +7,9 @@ through its circuit breaker, and fails over to the other tier on error or an ope
 
 from __future__ import annotations
 
+import logging
+import os
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -22,16 +25,59 @@ PRICES: dict[str, tuple[float, float]] = {
     "claude-haiku-5-5": (0.10, 0.50),
     # Vertex AI, Global endpoint, standard tier, <=200K-token prompts; thinking bills as output.
     # Source: https://cloud.google.com/vertex-ai/generative-ai/pricing (read 2026-12-16).
-    # gemini-3.8-flash is at an introductory price through 2026-12-31 ($1.50 / $7.50 from 2027-01-01).
     "gemini-3.8-flash": (0.75, 3.75),
     "gemini-3.5-flash-lite": (0.30, 2.50),
     "gemini-3.1-pro-preview": (2.00, 12.00),
 }
+# Announced changes: model -> (first UTC day, new price). gemini-3.8-flash leaves its introductory price.
+PRICE_CHANGES: dict[str, tuple[str, tuple[float, float]]] = {"gemini-3.8-flash": ("2027-01-01", (1.50, 7.50))}
+
+log = logging.getLogger("codegraph")
 
 
-def cost_usd(model: str, input_tokens: int, output_tokens: int, local_price: tuple[float, float] = (0.0, 0.0)) -> float:
-    pin, pout = PRICES.get(model.split(":")[-1], local_price)
+def _configured_prices() -> dict[str, tuple[float, float]]:
+    """CODEGRAPH_PRICES="my-model=0.5/1.5,qwen2.5-coder:7b=0/0" (USD per million input/output tokens)."""
+    prices = {}
+    for item in filter(None, (x.strip() for x in os.environ.get("CODEGRAPH_PRICES", "").split(","))):
+        try:
+            name, price = item.rsplit("=", 1)
+            pin, pout = (float(x) for x in price.split("/"))
+        except ValueError:
+            raise ValueError(f"CODEGRAPH_PRICES: expected model=input/output, got {item!r}") from None
+        if not (0 <= pin < float("inf") and 0 <= pout < float("inf")):
+            raise ValueError(f"CODEGRAPH_PRICES: prices must be zero or more, got {item!r}")
+        prices[name.strip()] = (pin, pout)
+    return prices
+
+
+def price_of(model: str, day: str | None = None) -> tuple[float, float] | None:
+    """USD per million (input, output) tokens on a UTC day (default today), or None for an unknown model."""
+    configured = _configured_prices()
+    for name in (model, model.split(":", 1)[-1], model.split(":")[-1]):
+        if name in configured:
+            return configured[name]
+    name = model.split(":")[-1]
+    if name in PRICE_CHANGES and (day or time.strftime("%Y-%m-%d", time.gmtime())) >= PRICE_CHANGES[name][0]:
+        return PRICE_CHANGES[name][1]
+    return PRICES.get(name)
+
+
+def cost_usd(model: str, input_tokens: int, output_tokens: int, local_price: tuple[float, float] = (0.0, 0.0),
+             day: str | None = None) -> float:
+    pin, pout = price_of(model, day) or local_price
     return (input_tokens * pin + output_tokens * pout) / 1_000_000
+
+
+def billed_usd(model: str, input_tokens: int, output_tokens: int) -> float:
+    """Cost for a spend cap. A model without a known price counts at the highest listed price, never as free."""
+    dearest = (max(p[0] for p in PRICES.values()), max(p[1] for p in PRICES.values()))
+    return cost_usd(model, input_tokens, output_tokens, local_price=dearest)
+
+
+def warn_if_unpriced(model: str) -> None:
+    if price_of(model) is None:
+        log.warning("No price is known for %s: the daily cap counts it at the highest listed price. "
+                    "Set CODEGRAPH_PRICES=\"%s=<input>/<output>\" (USD per million tokens).", model, model.split(":", 1)[-1])
 
 
 class BudgetExceeded(RuntimeError):
@@ -61,6 +107,7 @@ class TenantBudget:
         self.store, self.daily_usd, self.rate, self.burst, self.clock = store, daily_usd, rate_per_min / 60.0, burst, clock
         store.conn.executescript(_BUDGET_SCHEMA)
         self._buckets: dict[str, tuple[float, float]] = {}
+        self._lock = threading.Lock()
 
     def _day(self) -> str:
         return time.strftime("%Y-%m-%d", time.gmtime(self.clock()))
@@ -72,6 +119,13 @@ class TenantBudget:
         return row[0] if row else 0.0
 
     def check(self, tenant: str) -> None:
+        """Raise `BudgetExceeded` if the tenant may not start another answer.
+
+        Spend is known only after an answer, so answers already running when the cap is reached still finish."""
+        with self._lock:
+            self._check(tenant)
+
+    def _check(self, tenant: str) -> None:
         now = self.clock()
         tokens, last = self._buckets.get(tenant, (float(self.burst), now))
         tokens = min(self.burst, tokens + (now - last) * self.rate)
@@ -82,6 +136,10 @@ class TenantBudget:
         self._buckets[tenant] = (tokens - 1, now)
 
     def record(self, tenant: str, input_tokens: int, output_tokens: int, usd: float) -> None:
+        with self._lock:
+            self._record(tenant, input_tokens, output_tokens, usd)
+
+    def _record(self, tenant: str, input_tokens: int, output_tokens: int, usd: float) -> None:
         self.store.conn.execute(
             "INSERT INTO tenant_usage(tenant, day, requests, input_tokens, output_tokens, cost_usd) VALUES (?, ?, 1, ?, ?, ?) "
             "ON CONFLICT(tenant, day) DO UPDATE SET requests = requests + 1, input_tokens = input_tokens + excluded.input_tokens, "
@@ -162,7 +220,10 @@ class RoutedLLM:
             except Exception as exc:  # noqa: BLE001 - any tier failure triggers failover
                 error = f"{tier}: {type(exc).__name__}: {exc}"
                 continue
-            usd = cost_usd(result.model, result.input_tokens, result.output_tokens, self.local_price)
+            if tier == "local":
+                usd = cost_usd(result.model, result.input_tokens, result.output_tokens, self.local_price)
+            else:
+                usd = billed_usd(result.model, result.input_tokens, result.output_tokens)
             if self.budget:
                 self.budget.record(self.tenant, result.input_tokens, result.output_tokens, usd)
             self.last = RouteLog(chosen, tier, reason, error, usd)

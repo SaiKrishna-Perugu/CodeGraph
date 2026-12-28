@@ -103,15 +103,24 @@ class CodeGraphQA:
         self.n_seeds = seeds
         self._retriever: SymbolRetriever | None = None
         self._index: SymbolIndex | None = None
+        self._version = store.get_meta("index_version")
+
+    def refresh(self) -> None:
+        """Drop the in-memory search indexes if the repository was re-indexed since they were built."""
+        version = self.store.get_meta("index_version")
+        if version != self._version:
+            self._version, self._retriever, self._index = version, None, None
 
     @property
     def retriever(self) -> SymbolRetriever:
+        self.refresh()
         if self._retriever is None:
             self._retriever = SymbolRetriever(self.store, self.embedder)
         return self._retriever
 
     @property
     def symbol_index(self) -> SymbolIndex:
+        self.refresh()
         if self._index is None:
             self._index = SymbolIndex(self.store)
         return self._index

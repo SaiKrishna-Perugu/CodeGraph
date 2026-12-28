@@ -39,6 +39,31 @@ class LLMResult:
     extra: dict = field(default_factory=dict)
 
 
+MODEL_TIMEOUT_S = 120.0  # one request to a model provider
+RETRY_DEADLINE_S = 60.0  # servers: do not start another retry after this long, somebody is waiting
+
+
+def interactive(llm: LLM | None) -> LLM | None:
+    """Limit how long a model client may keep retrying while a person or an HTTP client waits."""
+    if hasattr(llm, "deadline_s"):
+        llm.deadline_s = RETRY_DEADLINE_S
+    return llm
+
+
+def describe_failure(exc: Exception) -> tuple[int, str]:
+    """(HTTP status, message) for a failed model call. Provider details can name projects or keys: log, do not return."""
+    if isinstance(exc, LLMRefusal):
+        return 422, "The model declined to answer this question."
+    if isinstance(exc, TimeoutError) or "Timeout" in type(exc).__name__ or isinstance(getattr(exc, "reason", None), TimeoutError):
+        return 504, "The model took too long to answer. Try again."
+    status = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+    if status == 429:
+        return 503, "The model provider is rate limiting requests. Try again in a minute."
+    if status in (401, 403):
+        return 502, "The model provider rejected this server's credentials. Check the server configuration."
+    return 502, f"The model provider failed ({type(exc).__name__}). Try again; details are in the server log."
+
+
 class LLMRefusal(RuntimeError):
     pass
 
@@ -69,7 +94,7 @@ class AnthropicLLM:
         if self._client is None:
             import anthropic  # optional dependency: `pip install codegraph-rag[llm]`
 
-            self._client = anthropic.Anthropic()
+            self._client = anthropic.Anthropic(timeout=MODEL_TIMEOUT_S)
         return self._client
 
     def _request(self, system: str, user: str, max_tokens: int) -> dict:
@@ -224,6 +249,7 @@ def make_gemini_client():
     """
     from google import genai  # optional dependency: `pip install codegraph-rag[gemini]`
 
+    http = {"timeout": int(MODEL_TIMEOUT_S * 1000)}  # milliseconds; the SDK default is no limit
     if gemini_uses_vertex():
         import google.auth
 
@@ -232,12 +258,13 @@ def make_gemini_client():
             raise RuntimeError("Vertex AI needs GOOGLE_CLOUD_PROJECT (and `gcloud auth application-default login`)")
         creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"], quota_project_id=project)
         return genai.Client(vertexai=True, project=project,
-                            location=os.environ.get("GOOGLE_CLOUD_LOCATION", "global"), credentials=creds)
+                            location=os.environ.get("GOOGLE_CLOUD_LOCATION", "global"), credentials=creds,
+                            http_options=http)
     key = load_gemini_key()
     if not key:
         raise RuntimeError(f"no Gemini key: set GEMINI_API_KEY or put it in {GEMINI_KEY_FILE} "
                            "(or set LLM_PROVIDER=vertex_adc to use Google Cloud credentials)")
-    return genai.Client(api_key=key)
+    return genai.Client(api_key=key, http_options=http)
 
 
 def load_dotenv(path: str = ".env") -> list[str]:
@@ -265,6 +292,15 @@ def load_dotenv(path: str = ".env") -> list[str]:
 _RETRYABLE = (429, 500, 502, 503, 504)
 
 
+def _wait_before_retry(attempt: int, started: float, deadline_s: float | None) -> bool:
+    """Back off before the next attempt. False when that would pass the deadline: give up now."""
+    wait = min(60.0, 2.0**attempt + 1.0)
+    if deadline_s is not None and time.perf_counter() - started + wait > deadline_s:
+        return False
+    time.sleep(wait)
+    return True
+
+
 class GeminiLLM:
     """Gemini via the official google-genai SDK. Retries 429/5xx with exponential backoff."""
 
@@ -275,6 +311,7 @@ class GeminiLLM:
         self.name = f"gemini:{self.model}"
         self.max_retries = max_retries
         self.temperature = temperature
+        self.deadline_s: float | None = None  # interactive callers stop retrying after this long
         self._client = None
 
     @property
@@ -315,7 +352,8 @@ class GeminiLLM:
                 # Once text has been shown, a retry would restart the answer: surface the error instead.
                 if parts or exc.code not in _RETRYABLE or attempt == self.max_retries:
                     raise
-                time.sleep(min(60.0, 2.0 ** attempt + 1.0))
+                if not _wait_before_retry(attempt, t0, self.deadline_s):
+                    raise
         return self._result("".join(parts), finish, usage, t0)
 
     def complete(self, system: str, user: str, max_tokens: int = 4000) -> LLMResult:
@@ -330,7 +368,8 @@ class GeminiLLM:
             except errors.APIError as exc:
                 if exc.code not in _RETRYABLE or attempt == self.max_retries:
                     raise
-                time.sleep(min(60.0, 2.0 ** attempt + 1.0))
+                if not _wait_before_retry(attempt, t0, self.deadline_s):
+                    raise
         cand = (resp.candidates or [None])[0]
         finish = str(getattr(cand, "finish_reason", "") or "")
         return self._result(resp.text or "", finish, resp.usage_metadata, t0)

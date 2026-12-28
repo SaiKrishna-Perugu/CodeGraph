@@ -100,27 +100,45 @@ CREATE TABLE IF NOT EXISTS embeddings (
 """
 
 
+_KEEP_ON_REBUILD = {"tenant_usage"}  # spend records are not derived from the code: never drop them
+
+
+class IndexOutdated(RuntimeError):
+    """The index was written by another CodeGraph version. Re-indexing the repository fixes it."""
+
+
 class Store:
-    def __init__(self, db_path: str | Path, check_same_thread: bool = True) -> None:
+    """`rebuild=True` (only for indexing) empties an index of another schema version, so it can be filled again.
+    Readers get `IndexOutdated` instead: silently serving an empty graph would look like a healthy service."""
+
+    def __init__(self, db_path: str | Path, check_same_thread: bool = True, rebuild: bool = False) -> None:
         self.db_path = str(db_path)
         if self.db_path != ":memory:":
             Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
         # Servers that run handlers on worker threads pass check_same_thread=False and serialize access.
-        self.conn = sqlite3.connect(self.db_path, check_same_thread=check_same_thread)
+        self.conn = sqlite3.connect(self.db_path, check_same_thread=check_same_thread,
+                                    timeout=30)  # a server records spend while an index run may be writing
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.execute("PRAGMA journal_mode = WAL")
-        self.conn.executescript(_SCHEMA)
-        found = self.get_meta("schema_version")
+        found = None
+        if self.conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").fetchone():
+            found = self.get_meta("schema_version")
         if found is not None and found != SCHEMA_VERSION:
+            if not rebuild:
+                self.conn.close()
+                raise IndexOutdated(f"The index at {self.db_path} was made by another CodeGraph version "
+                                    f"(format {found}, this version uses {SCHEMA_VERSION}). Index the repository again.")
             # Derived data only: drop and rebuild rather than migrate. The next `index` re-parses everything.
-            tables = [r[0] for r in self.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+            tables = [r[0] for r in self.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+                      if r[0] not in _KEEP_ON_REBUILD and not r[0].startswith("sqlite_")]
             self.conn.execute("PRAGMA foreign_keys = OFF")
             for t in tables:
                 self.conn.execute(f'DROP TABLE IF EXISTS "{t}"')
             self.conn.execute("PRAGMA foreign_keys = ON")
-            self.conn.executescript(_SCHEMA)
-        self.set_meta("schema_version", SCHEMA_VERSION)
+        self.conn.executescript(_SCHEMA)
+        if found != SCHEMA_VERSION:
+            self.set_meta("schema_version", SCHEMA_VERSION)
 
     def close(self) -> None:
         self.conn.close()

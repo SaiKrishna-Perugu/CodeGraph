@@ -63,5 +63,7 @@ def test_all_yaml_files_parse():
         assert isinstance(data, dict), f
     action = yaml.safe_load((ROOT / "action.yml").read_text(encoding="utf-8"))
     assert all(isinstance(v["description"], str) for v in action["inputs"].values())
+    scan = next(st["run"] for st in action["runs"]["steps"] if st.get("name") == "Scan")
+    assert scan.index("set -f") < scan.index("$CG_EXCLUDE")  # else the shell expands the globs
     compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
     assert compose["services"]["codegraph"]["volumes"][0].endswith(":/repo:ro")

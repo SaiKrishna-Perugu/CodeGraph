@@ -20,7 +20,7 @@ for _stream in (sys.stdout, sys.stderr):
 
 from codegraph.indexer import index_repo
 from codegraph.queries import DEFAULT_MIN_CONFIDENCE, GraphQueries
-from codegraph.store import Store
+from codegraph.store import IndexOutdated, Store
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, help="Hybrid AST + call-graph code intelligence.")
 
@@ -59,7 +59,7 @@ def index(
     full: bool = typer.Option(False, "--full", help="Rebuild from scratch instead of incrementally"),
 ) -> None:
     """Parse the repository and build or update the call graph (incremental by content hash)."""
-    with Store(_db(db)) as store:
+    with Store(_db(db), rebuild=True) as store:
         r = index_repo(repo, store, full=full)
         s = GraphQueries(store).stats()
     typer.echo(
@@ -505,14 +505,18 @@ def serve(
     daily_usd: float | None = typer.Option(None, "--daily-usd", envvar="CODEGRAPH_DAILY_USD", help="Per-tenant daily cap"),
     otel: str | None = typer.Option(None, "--otel", envvar="CODEGRAPH_OTEL", help="Emit OpenTelemetry spans: otlp | console"),
 ) -> None:
-    """Serve the HTTP API (FastAPI). Set CODEGRAPH_API_KEYS="tenant:key,..." to require X-API-Key."""
+    """Serve the HTTP API (FastAPI). CODEGRAPH_API_KEYS="tenant:key,..." requires X-API-Key (needed beyond localhost)."""
     from codegraph.server import serve as run_server
 
     path = _db(db)
     if not path.exists():
         typer.echo(f"No index at {path}.", err=True)
         raise typer.Exit(2)
-    run_server(path, host=host, port=port, llm_spec=llm, telemetry=telemetry, daily_usd=daily_usd, otel=otel or None)
+    try:
+        run_server(path, host=host, port=port, llm_spec=llm, telemetry=telemetry, daily_usd=daily_usd, otel=otel or None)
+    except ValueError as exc:  # bad keys, prices or model: say what to fix, without a traceback
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(2) from exc
 
 
 @app.command()
@@ -571,6 +575,7 @@ def ui(
     port: int = typer.Option(8000, "--port"),
     home: Path | None = typer.Option(None, "--home", envvar="CODEGRAPH_HOME", help="Where projects, indexes and clones live (default ~/.codegraph)"),
     open_browser: bool = typer.Option(True, "--open/--no-open", help="Open the UI in your browser"),
+    daily_usd: float = typer.Option(5.0, "--daily-usd", envvar="CODEGRAPH_UI_DAILY_USD", min=0, help="Stop using paid models after this much per day (UTC); 0 = no cap"),
 ) -> None:
     """Start the web UI: add projects by folder path or Git URL, then ask, explore and review findings."""
     from codegraph.webui.app import serve_ui
@@ -584,7 +589,7 @@ def ui(
         import webbrowser
 
         threading.Timer(1.2, lambda: webbrowser.open(url)).start()
-    serve_ui(host=host, port=port, home=home)
+    serve_ui(host=host, port=port, home=home, daily_usd=daily_usd)
 
 
 @app.command()
@@ -627,7 +632,11 @@ def main() -> None:
 
     load_dotenv(os.environ.get("CODEGRAPH_DOTENV", ".env"))
     # Click expands wildcards in arguments on Windows; globs like `--exclude "tests/*"` must reach us intact.
-    app(windows_expand_args=False)
+    try:
+        app(windows_expand_args=False)
+    except IndexOutdated as exc:
+        typer.echo(str(exc), err=True)
+        sys.exit(2)
 
 
 if __name__ == "__main__":

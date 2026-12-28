@@ -157,12 +157,16 @@ async def answer_events(work: Callable[[Callable[[str, dict], None]], None]) -> 
         cancelled.set()
 
 
-def create_ui_app(home: Path | None = None, registry: ProjectRegistry | None = None):
+def create_ui_app(home: Path | None = None, registry: ProjectRegistry | None = None, daily_usd: float = 5.0):
     from fastapi import Depends, FastAPI, HTTPException, Request
     from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
     from fastapi.staticfiles import StaticFiles
 
+    from codegraph.routing.guard import BudgetExceeded, TenantBudget, billed_usd
+    from codegraph.store import IndexOutdated, Store
+
     reg = registry or ProjectRegistry(home)
+    spend = TenantBudget(Store(reg.home / "usage.db", check_same_thread=False), daily_usd, rate_per_min=60) if daily_usd else None
     states: dict[str, _ProjectState] = {}
     states_lock = threading.Lock()
     app = FastAPI(title="CodeGraph UI", version="0.1.0", docs_url="/api/docs", openapi_url="/api/openapi.json")
@@ -200,7 +204,11 @@ def create_ui_app(home: Path | None = None, registry: ProjectRegistry | None = N
             if st is None or st.generation != p.generation:
                 if st is not None:
                     threading.Thread(target=st.close, daemon=True).start()
-                st = states[key] = _ProjectState(p.db, p.generation)
+                try:
+                    st = states[key] = _ProjectState(p.db, p.generation)
+                except IndexOutdated as exc:
+                    states.pop(key, None)
+                    raise HTTPException(409, "CodeGraph was updated since this project was indexed. Re-index it to continue.") from exc
             return st
 
     def resolve(st: _ProjectState, name: str) -> str:
@@ -329,15 +337,23 @@ def create_ui_app(home: Path | None = None, registry: ProjectRegistry | None = N
             return st.q.findings()
 
     def answer(st: _ProjectState, body: AskBody, on_event=None) -> dict:
-        from codegraph.answer.llm import LLMRefusal, get_llm
+        from codegraph.answer.llm import LLMRefusal, get_llm, interactive
 
         with st.lock:
             try:
-                st.qa.llm = None if body.llm == "none" else get_llm(body.llm)
+                st.qa.llm = None if body.llm == "none" else interactive(get_llm(body.llm))
+                if spend is not None and st.qa.llm is not None:
+                    spend.check("ui")
                 st.qa.budget_tokens = body.budget_tokens
-                return st.qa.ask(body.question, on_event).as_dict()
+                ans = st.qa.ask(body.question, on_event)
+                if spend is not None and ans.usage:
+                    tokens = ans.usage["input_tokens"], ans.usage["output_tokens"]
+                    spend.record("ui", *tokens, billed_usd(ans.model or "", *tokens))
+                return ans.as_dict()
             except _Cancelled:
                 raise
+            except BudgetExceeded as exc:
+                raise HTTPException(429, f"Model use is paused: {exc}. Choose \"No model\", or start with a higher --daily-usd.") from exc
             except LLMRefusal as exc:
                 raise HTTPException(422, f"The model declined: {exc}") from exc
             except Exception as exc:  # noqa: BLE001 - surface provider/auth errors to the user
@@ -370,8 +386,8 @@ def create_ui_app(home: Path | None = None, registry: ProjectRegistry | None = N
     return app
 
 
-def serve_ui(host: str = "127.0.0.1", port: int = 8000, home: Path | None = None) -> None:
+def serve_ui(host: str = "127.0.0.1", port: int = 8000, home: Path | None = None, daily_usd: float = 5.0) -> None:
     import uvicorn
 
     # Event streams stay open for as long as a tab does: do not let them hold up Ctrl+C.
-    uvicorn.run(create_ui_app(home), host=host, port=port, timeout_graceful_shutdown=1)
+    uvicorn.run(create_ui_app(home, daily_usd=daily_usd), host=host, port=port, timeout_graceful_shutdown=1)

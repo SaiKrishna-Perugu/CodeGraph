@@ -38,7 +38,7 @@ def _fake_sdk(monkeypatch, behaviour):
     errors_mod = pytypes.ModuleType("google.genai.errors")
     errors_mod.APIError = _APIError
     genai_mod = pytypes.ModuleType("google.genai")
-    genai_mod.Client = lambda api_key: pytypes.SimpleNamespace(models=Models())
+    genai_mod.Client = lambda api_key, http_options=None: pytypes.SimpleNamespace(models=Models())
     genai_mod.types, genai_mod.errors = types_mod, errors_mod
     google_mod = pytypes.ModuleType("google")
     google_mod.genai = genai_mod
@@ -162,7 +162,8 @@ def test_vertex_backend_uses_adc_with_quota_project(monkeypatch):
     monkeypatch.setattr(real_genai, "Client", lambda **kw: seen.setdefault("client", kw))
     llm_mod.make_gemini_client()
     assert seen["quota"] == "proj-123"
-    assert seen["client"] == {"vertexai": True, "project": "proj-123", "location": "global", "credentials": "CREDS"}
+    assert seen["client"] == {"vertexai": True, "project": "proj-123", "location": "global", "credentials": "CREDS",
+                              "http_options": {"timeout": 120_000}}
     monkeypatch.setenv("LLM_PROVIDER", "gemini")
     assert not llm_mod.gemini_uses_vertex()
 
@@ -172,4 +173,5 @@ def test_gemini_prices_come_from_the_published_table():
 
     assert cost_usd("gemini-3.1-pro-preview", 1_000_000, 0) == 2.00
     assert cost_usd("gemini-3.5-flash-lite", 0, 1_000_000) == 2.50
-    assert cost_usd("gemini:gemini-3.8-flash", 1_000_000, 1_000_000) == 0.75 + 3.75
+    assert cost_usd("gemini:gemini-3.8-flash", 1_000_000, 1_000_000, day="2026-12-31") == 0.75 + 3.75
+    assert cost_usd("gemini:gemini-3.8-flash", 1_000_000, 1_000_000, day="2027-01-01") == 1.50 + 7.50

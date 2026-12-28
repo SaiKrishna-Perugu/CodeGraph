@@ -358,7 +358,7 @@ stronger labels (`import`, `inferred`).
 | 7 | ✅ Router labelling/training/Pareto code · ⏳ run on real models | Cost reduction at quality retention |
 | 8 | ✅ OTel spans, drift detection, triage, webhook alerts; 30-day replay with 10 failure modes · ⏳ Grafana | 50/50 detected, 0 false pages (held-out seeds) |
 | 9 | ✅ Spotlighting, canary, output filter, `redteam` CLI, SARIF + GitHub Action · ⏳ ASR with a model | Payload delivery 85% → 19%; 0 FPs on 11k held-out spans |
-| 10 | ✅ FastAPI service, Dockerfile + Compose (Jaeger), CI image smoke test, held-out Starlette benchmark · ⏳ PyPI, Cloud Run, demo video | **Blog post 2:** "Prompt injection through your codebase" |
+| 10 | ✅ FastAPI service, Dockerfile + Compose (Jaeger), CI image smoke test, held-out Starlette benchmark · ✅ Cloud Run (`deploy/`) · ⏳ PyPI, demo video | **Blog post 2:** "Prompt injection through your codebase" |
 
 Ship weekly. A public repo with 10 weeks of steady commits, each tied to a measured result, is
 itself a signal.
