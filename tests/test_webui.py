@@ -71,7 +71,10 @@ def test_git_project_clones_with_safe_arguments(tmp_path, sample_repo):
         calls.append(args)
         if args[0] == "clone":
             shutil.copytree(sample_repo, args[-1])
-            (Path(args[-1]) / ".git").mkdir()
+            pack = Path(args[-1]) / ".git" / "objects.pack"
+            pack.parent.mkdir()
+            pack.write_bytes(b"x")
+            pack.chmod(0o444)  # as git does; Windows refuses to delete read-only files
         return "abc1234\n" if args[0] == "rev-parse" else ""
 
     reg = ProjectRegistry(tmp_path / "home", git_runner=fake_git)
