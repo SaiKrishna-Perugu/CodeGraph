@@ -74,7 +74,7 @@ class CodeGraphTools:
                        "\n".join(f"{e.dst}  {e.citation}  [{e.confidence}]" for e in edges[:MAX_ROWS]))
 
     @_serialized
-    def impact_analysis(self, name: str, depth: int = 3, min_confidence: str = "inferred") -> str:
+    def impact_analysis(self, name: str, depth: int = 3, min_confidence: str = "implicit") -> str:
         qname, note = self._resolve(name)
         if qname is None:
             return note

@@ -32,7 +32,7 @@ from codegraph.webui.projects import ProjectError, ProjectRegistry
 
 STATIC = Path(__file__).parent / "static"
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]", "::1", "testserver"}
-Confidence = Literal["exact", "import", "inherited", "inferred", "heuristic"]
+Confidence = Literal["exact", "import", "inherited", "inferred", "implicit", "heuristic"]
 
 
 def _hostname(host_header: str) -> str:

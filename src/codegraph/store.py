@@ -12,7 +12,7 @@ from pathlib import Path
 
 from codegraph.models import ParsedFile, Symbol
 
-SCHEMA_VERSION = "3"
+SCHEMA_VERSION = "4"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -31,7 +31,8 @@ CREATE TABLE IF NOT EXISTS symbols (
     end_line INTEGER NOT NULL,
     signature TEXT NOT NULL DEFAULT '',
     docstring TEXT NOT NULL DEFAULT '',
-    parent TEXT
+    parent TEXT,
+    is_property INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS ix_symbols_name ON symbols(name);
 CREATE INDEX IF NOT EXISTS ix_symbols_path ON symbols(path);
@@ -172,10 +173,11 @@ class Store:
             (pf.path, pf.module, int(pf.is_package), sha256),
         )
         c.executemany(
-            "INSERT OR REPLACE INTO symbols(qname, name, kind, path, start_line, end_line, signature, docstring, parent)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO symbols(qname, name, kind, path, start_line, end_line, signature, docstring, parent,"
+            " is_property) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
-                (s.qname, s.name, s.kind, s.path, s.start_line, s.end_line, s.signature, s.docstring, s.parent)
+                (s.qname, s.name, s.kind, s.path, s.start_line, s.end_line, s.signature, s.docstring, s.parent,
+                 int(s.is_property))
                 for s in symbols
             ],
         )
@@ -189,7 +191,7 @@ class Store:
         )
         c.executemany(
             "INSERT OR REPLACE INTO var_types(path, scope, var, type_expr) VALUES (?, ?, ?, ?)",
-            [(pf.path, scope, var, t) for (scope, var), t in pf.var_types.items() if t],
+            [(pf.path, scope, var, t) for (scope, var), t in pf.var_types.items()],
         )
         c.executemany(
             "INSERT INTO calls(path, src, expr, last_name, line) VALUES (?, ?, ?, ?, ?)",
@@ -215,6 +217,18 @@ class Store:
             for r in self.conn.execute("SELECT line, end_line FROM findings WHERE path = ? AND category = 'injection'", (path,))
         ]
 
+    def interface(self, path: str) -> list[tuple]:
+        """Everything in a file that can change how calls in *other* files resolve (no line numbers, no locals)."""
+        queries = (
+            "SELECT module, is_package FROM files WHERE path = ?",
+            "SELECT qname, kind, is_property FROM symbols WHERE path = ?",
+            "SELECT binding, target FROM imports WHERE path = ?",
+            "SELECT class_qname, position, expr FROM bases WHERE path = ?",
+            "SELECT v.scope, v.var, v.type_expr FROM var_types v JOIN symbols s ON s.qname = v.scope"
+            " WHERE v.path = ? AND (s.kind = 'class' OR v.var = '->')",
+        )
+        return [tuple(sorted(tuple(r) for r in self.conn.execute(sql, (path,)))) for sql in queries]
+
     def set_resolutions(self, rows: Iterable[tuple[str | None, str, int]]) -> None:
         self.conn.executemany("UPDATE calls SET dst = ?, confidence = ? WHERE id = ?", list(rows))
 
@@ -223,7 +237,7 @@ class Store:
 
     # ---- bulk reads used by the resolver ---------------------------------------------------
     def all_symbols(self) -> list[sqlite3.Row]:
-        return self.conn.execute("SELECT qname, name, kind, path, parent FROM symbols").fetchall()
+        return self.conn.execute("SELECT qname, name, kind, path, parent, is_property FROM symbols").fetchall()
 
     def all_imports(self) -> list[sqlite3.Row]:
         return self.conn.execute("SELECT path, binding, target FROM imports").fetchall()

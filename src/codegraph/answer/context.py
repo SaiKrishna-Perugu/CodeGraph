@@ -19,7 +19,7 @@ from codegraph.queries import GraphQueries
 from codegraph.resolver import RESOLVED
 from codegraph.store import Store
 
-EDGE_WEIGHT = {"exact": 1.0, "import": 1.0, "inherited": 0.9, "inferred": 0.8, "heuristic": 0.3}
+EDGE_WEIGHT = {"exact": 1.0, "import": 1.0, "inherited": 0.9, "inferred": 0.8, "implicit": 0.5, "heuristic": 0.3}
 MEMBER_WEIGHT = 0.6  # class <-> its methods
 MAX_NEIGHBORS = 25
 CHARS_PER_TOKEN = 4  # rough estimate; exact counts come from the model's usage report

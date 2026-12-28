@@ -636,7 +636,7 @@ function svg(tag, attrs = {}, ...children) {
   node.append(...children.flat().filter(Boolean));
   return node;
 }
-const GUESSES = new Set(["inferred", "heuristic"]);
+const GUESSES = new Set(["inferred", "implicit", "heuristic"]);
 const shortName = (q, max) => {
   const s = q.split(".").slice(-2).join(".");
   return s.length > max ? "…" + s.slice(1 - max) : s;
@@ -779,7 +779,7 @@ async function loadOverview() {
     const f = s.findings || {};
     box.append(el("div", { class: "stat-grid" },
       stat(fmt(s.files), "Python files"), stat(fmt(s.symbols), "symbols"), stat(fmt(s.call_sites), "call sites"),
-      stat(fmt(s.edges), "resolved call edges"), stat((s.internal_resolution_rate * 100).toFixed(1) + "%", "internal resolution rate"),
+      stat(fmt(s.edges), "resolved call edges"), stat(fmt(s.implicit_edges), "implicit calls"), stat((s.internal_resolution_rate * 100).toFixed(1) + "%", "internal resolution rate"),
       stat(fmt((f.secret || 0) + (f.injection || 0)), "security findings")));
     const by = s.resolution_by_confidence || {};
     const order = ["exact", "import", "inherited", "inferred", "heuristic", "ambiguous", "unresolved", "external", "builtin"];

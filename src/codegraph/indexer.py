@@ -1,13 +1,9 @@
 """Incremental indexing.
 
-Parsing is the expensive step, so only files whose content hash changed are re-parsed. Edge
-resolution is then re-run for the call sites whose answer *could* have changed:
-
-* call sites inside added/changed files;
-* call sites whose last name segment equals the short name (or parent short name, for
-  constructor edges) of any symbol added, removed or modified — this covers inherited methods,
-  re-pointed heuristic edges and short names that became ambiguous;
-* every call site in a file that imports from a touched module (covers re-exports).
+Parsing is the expensive step, so only files whose content hash changed are re-parsed. If a change
+stays inside function bodies, only the call sites of that file are resolved again. If it alters what
+other files can see (symbols, imports, base classes, attribute or return types; `Store.interface`),
+every call site is: a type can matter several files away, and resolving is much cheaper than parsing.
 
 `tests/test_incremental.py` checks the invariant that matters: an incremental index is
 identical to a from-scratch index of the same tree.
@@ -91,16 +87,8 @@ def index_repo(
     report.deleted = sorted(set(previous) - set(current))
 
     stale = report.changed + report.deleted
-    touched_names: set[str] = set()
-    touched_modules: set[str] = set()
-    if stale:
-        marks = ",".join("?" * len(stale))
-        for r in store.conn.execute(f"SELECT name, parent FROM symbols WHERE path IN ({marks})", stale):
-            touched_names.add(r["name"])
-            if r["parent"]:
-                touched_names.add(r["parent"].rsplit(".", 1)[-1])
-        touched_modules |= {r["module"] for r in store.conn.execute(f"SELECT module FROM files WHERE path IN ({marks})", stale)}
-        store.delete_files(stale)
+    before = {rel: store.interface(rel) for rel in report.changed}
+    store.delete_files(stale)
 
     parser = PythonParser()
     fresh = report.added + report.changed
@@ -120,11 +108,6 @@ def index_repo(
             for s in pf.symbols
         ]
         store.insert_parsed(pf, sha, symbols)
-        touched_modules.add(pf.module)
-        for s in pf.symbols:
-            touched_names.add(s.name)
-            if s.parent:
-                touched_names.add(s.parent.rsplit(".", 1)[-1])
         findings = [(rel, f.line, f.line, "secret", f.rule, 0, f.preview) for f in scan_secrets(text)]
         findings += [
             (rel, f.line, f.end_line, "injection", ",".join(f.rules), f.score, f"[{f.kind}] {f.excerpt}")
@@ -133,7 +116,8 @@ def index_repo(
         store.insert_findings(findings)
         store.insert_cards(build_cards(pf, symbols, text.splitlines(), withheld))
 
-    report.calls_resolved = _resolve_affected(store, fresh, touched_names, touched_modules, everything=full)
+    local_edit = not (full or report.added or report.deleted) and all(store.interface(p) == i for p, i in before.items())
+    report.calls_resolved = _resolve(store, fresh if local_edit else None)
     if fresh or report.deleted or full:  # open servers rebuild their search index when this changes
         store.conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES ('index_version', ?)", (uuid.uuid4().hex,))
     store.set_meta("indexed_at", str(int(time.time())))
@@ -142,32 +126,14 @@ def index_repo(
     return report
 
 
-def _resolve_affected(
-    store: Store, fresh: list[str], names: set[str], modules: set[str], everything: bool
-) -> int:
-    if everything:
+def _resolve(store: Store, only_files: list[str] | None) -> int:
+    """Resolve the call sites of `only_files`, or all of them (None)."""
+    if only_files is None:
         rows = store.calls_where("1 = 1")
     else:
-        ids: dict[int, object] = {}
-
-        def add(sql: str, params: list[str]) -> None:
-            # Chunk to stay under SQLite's bound-parameter limit.
-            for i in range(0, len(params), 500):
-                chunk = params[i : i + 500]
-                for r in store.calls_where(sql.format(",".join("?" * len(chunk))), chunk):
-                    ids[r["id"]] = r
-
-        add("path IN ({})", fresh)
-        add("last_name IN ({})", sorted(names))
-        if modules:
-            importers = {
-                r["path"]
-                for r in store.conn.execute("SELECT path, target FROM imports")
-                if any(r["target"] == m or r["target"].startswith(m + ".") for m in modules)
-            }
-            add("path IN ({})", sorted(importers))
-        rows = list(ids.values())
-
+        rows = [r for path in only_files for r in store.calls_where("path = ?", [path])]
+    if not rows:
+        return 0
     resolver = Resolver(store)
     updates = []
     for r in rows:
